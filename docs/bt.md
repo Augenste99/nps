@@ -17,7 +17,7 @@
 version: '3.8'
 services:
   nps:
-    image: wushuo98/nps:latest
+    image: ghcr.io/augenste99/nps:latest
     container_name: nps
     restart: unless-stopped
     environment:
@@ -52,7 +52,7 @@ docker logs nps | head -20
 
 ```bash
 docker run -d --name npc \
-  wushuo98/npc \
+  ghcr.io/augenste99/npc \
   -server=your-ip:8024 -vkey=your-key
 ```
 

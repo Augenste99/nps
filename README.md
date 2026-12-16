@@ -1,9 +1,9 @@
 ﻿# NPS <sub>v1.1.61</sub>
 
-[![](https://img.shields.io/github/v/release/ZiDuNet/nps.svg)](https://github.com/ZiDuNet/nps/releases)
-[![](https://img.shields.io/github/stars/ZiDuNet/nps.svg)](https://github.com/ZiDuNet/nps/stargazers)
-[![](https://img.shields.io/github/forks/ZiDuNet/nps.svg)](https://github.com/ZiDuNet/nps/network/members)
-[![](https://img.shields.io/docker/pulls/wushuo98/nps.svg)](https://hub.docker.com/r/wushuo98/nps)
+[![](https://img.shields.io/github/v/release/Augenste99/nps.svg)](https://github.com/Augenste99/nps/releases)
+[![](https://img.shields.io/github/stars/Augenste99/nps.svg)](https://github.com/Augenste99/nps/stargazers)
+[![](https://img.shields.io/github/forks/Augenste99/nps.svg)](https://github.com/Augenste99/nps/network/members)
+[![](https://img.shields.io/badge/GHCR-nps-2088ff)](https://github.com/Augenste99/nps/pkgs/container/nps)
 
 NPS is a lightweight, high-performance **intranet penetration** proxy server supporting **TCP/UDP forwarding, HTTP(S) reverse proxy, HTTP/SOCKS mixed proxy and P2P tunneling**, with a modern web management panel.
 
@@ -36,7 +36,7 @@ Administrators can create users and assign multiple clients to one user; ordinar
 - 🔌 **Open API** — Versioned `/api/v1` for clients, tunnels, hosts, users, global settings and audit, with administrator signatures and scoped user tokens
 - 💻 **GUI Client** — Wails-based desktop client for Windows/macOS/Linux desktop environments
 - ⬆️ **Client maintenance** — Staged downloads and verification, actual service-path updates, GUI connection recovery, and progress/reconnection confirmation; see [update behavior and migration limits](docs/client-update.md)
-- 🚢 **Bulk deploy** — Generate a deploy code and install NPC on a fresh Linux host with one `curl … | sudo bash` command; architecture is detected automatically, downloads fall back to mirrors, and systemd/OpenRC/procd/sysv/nohup are supported
+- **Bulk deploy**: the generated command supports OpenWrt `sh`, checks the matching release archive against SHA-256 and uses `curl` or POST-capable `wget`.
 
 ## Quick Start
 
@@ -57,7 +57,7 @@ docker run -d --name nps \
   -p 127.0.0.1:8081:8081 \
   -e NPS_WEB_IP=0.0.0.0 \
   -v /opt/nps/conf:/conf \
-  wushuo98/nps
+  ghcr.io/augenste99/nps
 ```
 
 New installations bind the panel to loopback. For the Docker example above, open `http://127.0.0.1:8081` on the host or put an HTTPS reverse proxy in front of the loopback port. The username is `admin`, and a random password is printed in the terminal on first launch. Known `CHANGE_ME` and historical weak template values are rotated automatically; explicit custom or empty values are preserved (except the historical shared `public_vkey=123`, which is disabled).
@@ -97,7 +97,7 @@ New installations bind the panel to loopback. For the Docker example above, open
 
 # Docker
 docker run -d --name npc \
-  wushuo98/npc -server=<IP>:8024 -vkey=<key>
+  ghcr.io/augenste99/npc -server=<IP>:8024 -vkey=<key>
 ```
 
 > 💡 **Recommended**: Delete the `conf` folder under the npc directory to use config-free mode. All settings are managed via the server's web panel.
@@ -167,17 +167,19 @@ wails3 build --tags npcgui
 
 ## Docker
 
-### Docker Hub
+### GHCR
 
-- **Server**: [wushuo98/nps](https://hub.docker.com/r/wushuo98/nps)
-- **Client**: [wushuo98/npc](https://hub.docker.com/r/wushuo98/npc)
+See [Fork deployment](docs/fork-deploy.md) for stable and `edge` builds. This fork tracks [ZiDuNet/nps](https://github.com/ZiDuNet/nps) and builds with Go 1.26.10.
+
+- **Server**: [ghcr.io/augenste99/nps](https://github.com/Augenste99/nps/pkgs/container/nps)
+- **Client**: [ghcr.io/augenste99/npc](https://github.com/Augenste99/nps/pkgs/container/npc)
 
 ### docker-compose
 
 ```bash
-git clone https://github.com/ZiDuNet/nps.git
+git clone https://github.com/Augenste99/nps.git
 cd nps
-docker-compose up -d
+docker compose up -d --no-build
 ```
 
 ## Documentation
@@ -228,4 +230,4 @@ Issues and Pull Requests are welcome!
 
 ## Acknowledgments
 
-Based on the original NPS project. Current project repository: [ZiDuNet/nps](https://github.com/ZiDuNet/nps).
+Based on the original NPS project. Current project repository: [Augenste99/nps](https://github.com/Augenste99/nps).

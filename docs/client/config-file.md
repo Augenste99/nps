@@ -288,4 +288,4 @@ export NPC_SERVER_VKEY=replace-with-verify-key
 
 ## 参考模板
 
-仓库中的 [conf/npc.conf](https://github.com/ZiDuNet/nps/blob/master/conf/npc.conf) 保留了当前版本的完整示例。升级时请以它和[服务端配置文件参考](../server/server_config.md)为准，避免直接复制其他 NPS 分支的旧字段。
+仓库中的 [conf/npc.conf](https://github.com/Augenste99/nps/blob/master/conf/npc.conf) 保留了当前版本的完整示例。升级时请以它和[服务端配置文件参考](../server/server_config.md)为准，避免直接复制其他 NPS 分支的旧字段。

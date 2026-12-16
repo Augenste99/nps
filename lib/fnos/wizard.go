@@ -47,7 +47,7 @@ func InstallWizard() []byte {
 			{Type: "tips", HelpText: "在飞牛上支持同时管理多条连接与多个 VKey，每条连接独立运行、独立启停。"},
 			{Type: "tips", HelpText: "支持 TCP、TCP+TLS、KCP、WS、WSS 和 QUIC 六种连接方式。"},
 			{Type: "tips", HelpText: "安装完成后，从飞牛桌面打开「NPC-Pro」即可进入图形化配置界面；本应用不注册端口，也不开放额外的 Web 管理端口。"},
-			{Type: "tips", HelpText: `项目地址：<a href="https://github.com/ZiDuNet/nps" target="_blank" rel="noopener">https://github.com/ZiDuNet/nps</a>`},
+			{Type: "tips", HelpText: `项目地址：<a href="https://github.com/Augenste99/nps" target="_blank" rel="noopener">https://github.com/Augenste99/nps</a>`},
 		},
 	}}
 	data, _ := json.MarshalIndent(steps, "", "  ")

@@ -98,9 +98,9 @@ export default defineUserConfig({
 
   theme: defaultTheme({
     logo: '/logo.png',
-    repo: 'ZiDuNet/nps',
+    repo: 'Augenste99/nps',
     repoLabel: 'GitHub',
-    docsRepo: 'https://github.com/ZiDuNet/nps',
+    docsRepo: 'https://github.com/Augenste99/nps',
     docsBranch: 'master',
     docsDir: 'docs',
     editLink: true,

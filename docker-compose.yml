@@ -1,8 +1,6 @@
-version: '3.8'
-
 services:
   nps:
-    image: wushuo98/nps:latest
+    image: ghcr.io/augenste99/nps:${NPS_TAG:-latest}
     build:
       context: .
       dockerfile: Dockerfile.nps

@@ -153,6 +153,6 @@
 
 ## 项目链接
 
-- [GitHub](https://github.com/ZiDuNet/nps)
-- [Docker Hub - nps](https://hub.docker.com/r/wushuo98/nps)
-- [Docker Hub - npc](https://hub.docker.com/r/wushuo98/npc)
+- [GitHub](https://github.com/Augenste99/nps)
+- [GHCR - nps](https://github.com/Augenste99/nps/pkgs/container/nps)
+- [GHCR - npc](https://github.com/Augenste99/nps/pkgs/container/npc)

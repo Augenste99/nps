@@ -14,7 +14,7 @@ cat > /opt/nps/docker-compose.yml << 'EOF'
 version: '3.8'
 services:
   nps:
-    image: wushuo98/nps:latest
+    image: ghcr.io/augenste99/nps:latest
     container_name: nps
     restart: unless-stopped
     environment:
@@ -36,7 +36,7 @@ docker logs nps --tail=50
 
 ### 物理机二进制方式
 
-从 [Releases](https://github.com/ZiDuNet/nps/releases) 下载对应平台的 `server` 包，解压后运行：
+从 [Releases](https://github.com/Augenste99/nps/releases) 下载对应平台的 `server` 包，解压后运行：
 
 ```bash
 ./nps
@@ -123,7 +123,7 @@ GUI 不需要额外安装命令行 `npc`。它内置客户端连接逻辑。
 ### Docker NPC
 
 ```bash
-docker run -d --name npc wushuo98/npc \
+docker run -d --name npc ghcr.io/augenste99/npc \
   -server=<服务器IP>:8024 -vkey=<VerifyKey>
 ```
 

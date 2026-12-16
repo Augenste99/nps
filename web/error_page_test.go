@@ -16,7 +16,7 @@ func TestEmbeddedProxyErrorPageIncludesBrandLinks(t *testing.T) {
 		"HTTP 404",
 		"By：<a",
 		"WuShuo",
-		"https://github.com/ZiDuNet/nps",
+		"https://github.com/Augenste99/nps",
 		"prefers-reduced-motion",
 	} {
 		if !strings.Contains(page, marker) {

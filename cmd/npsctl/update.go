@@ -21,7 +21,7 @@ import (
 const (
 	selfUpdateCommand   = "__self-update"
 	selfUpdateInterval  = 24 * time.Hour
-	selfUpdateRepo      = "ZiDuNet/nps"
+	selfUpdateRepo      = version.GitHubRepository
 	selfUpdateStateName = "npsctl-update.json"
 	selfUpdateCheckAPI  = "https://api.github.com/repos/" + selfUpdateRepo + "/releases/latest"
 )

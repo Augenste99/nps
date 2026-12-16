@@ -6,7 +6,7 @@ NPS 分为服务端 `nps`、命令行客户端 `npc` 和桌面 GUI 客户端。�
 
 ## 程序安装
 
-从 [GitHub Releases](https://github.com/ZiDuNet/nps/releases) 下载与操作系统、CPU 架构匹配的包。服务端和客户端是独立发布包。
+从 [GitHub Releases](https://github.com/Augenste99/nps/releases) 下载与操作系统、CPU 架构匹配的包。服务端和客户端是独立发布包。
 
 ### 服务端
 
@@ -47,7 +47,7 @@ NPS 分为服务端 `nps`、命令行客户端 `npc` 和桌面 GUI 客户端。�
 服务端容器必须持久化整个 `/conf`。启动参数保存在 `nps.conf`，客户端、隧道、域名、用户等业务数据保存在 `nps.db`。以下示例使用当前项目镜像：
 
 ```shell
-docker pull wushuo98/nps:latest
+docker pull ghcr.io/augenste99/nps:latest
 
 docker run -d \
   --restart=unless-stopped \
@@ -59,7 +59,7 @@ docker run -d \
   -p 127.0.0.1:8081:8081 \
   -e NPS_WEB_IP=0.0.0.0 \
   -v /opt/nps/conf:/conf \
-  wushuo98/nps:latest
+  ghcr.io/augenste99/nps:latest
 ```
 
 `NPS_WEB_IP=0.0.0.0` 让容器内的管理面板接受 Docker 端口映射；宿主机发布
@@ -72,7 +72,7 @@ VPN 或受控管理网段访问。
 docker run -d \
   --restart=unless-stopped \
   --name npc \
-  wushuo98/npc:latest \
+  ghcr.io/augenste99/npc:latest \
   -server=<NPS 地址>:8024 \
   -vkey=<VerifyKey>
 ```
@@ -94,7 +94,7 @@ docker run -d \
 
 ### 在宝塔中部署 NPS
 
-在 Docker 应用中创建 NPS 服务，选择 `wushuo98/nps:latest` 或指定的版本标签，并将容器 `/conf` 挂载到持久化目录。根据实际需求发布 Bridge、HTTP(S)、隧道和管理端口；不要默认把全部端口暴露到公网。
+在 Docker 应用中创建 NPS 服务，选择 `ghcr.io/augenste99/nps:latest` 或指定的版本标签，并将容器 `/conf` 挂载到持久化目录。根据实际需求发布 Bridge、HTTP(S)、隧道和管理端口；不要默认把全部端口暴露到公网。
 
 ### 在宝塔中部署 NPC
 
@@ -107,7 +107,7 @@ docker run -d \
 项目的 `go.mod` 定义了所需的 Go 版本。克隆仓库后可直接构建服务端和客户端：
 
 ```shell
-git clone https://github.com/ZiDuNet/nps.git
+git clone https://github.com/Augenste99/nps.git
 cd nps
 go build -o nps ./cmd/nps
 go build -o npc ./cmd/npc

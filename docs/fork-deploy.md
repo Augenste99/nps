@@ -1,0 +1,46 @@
+# Augenste99/nps 发布与部署
+
+## 在 GitHub 构建
+
+先在 [Actions](https://github.com/Augenste99/nps/actions) 启用 Fork 的工作流。推送 `master` 只触发 CI，不直接替换线上程序。
+
+| 目标 | 选择 master 并点击 Run workflow | 结果 |
+| --- | --- | --- |
+| 首次正式发布或跟进上游正式版 | [Fork sync and release](https://github.com/Augenste99/nps/actions/workflows/release.yml) | 不勾选为试编译。检查通过后再勾选发布运行，上传 GitHub Release、两份 GHCR 版本镜像和 `latest`。 |
+| 同一版本继续改代码，只发镜像 | [Docker GHCR (master)](https://github.com/Augenste99/nps/actions/workflows/docker.yml) | 发布 `edge`、`sha-<提交前12位>`，不会覆盖正式版或发布 NPC 下载包。 |
+
+正式发布使用 GitHub 自带令牌，需要仓库允许写入内容和 Packages。若分支或标签受保护，先确认发布流程符合规则。不要推送上游的标签。若同一版本已正式发布，完整工作流会跳过。上游合并冲突会停止，不会自动覆盖本地改动。
+
+需要定时同步时，在 Settings → Secrets and variables → Actions → Variables 创建 `FORK_AUTO_RELEASE=true`，确认计划任务已启用。每 6 小时检查一次上游最新正式版，不追踪每次提交。删除变量可暂停。上游工作流和 `.github/fork` 不自动合入，需人工复核。首次发布后检查两个包的可见性，未登录拉取需要公开包。
+
+**批量部署依赖正式版附件。** 例如服务端版本为 `1.1.61` 时，[对应 Release](https://github.com/Augenste99/nps/releases/tag/v1.1.61) 需包含 `checksums.txt` 和目标架构的 `linux_*_client.tar.gz`。只发布 `edge` 不能生成这些附件。原版程序不会自动改用 Fork，请先替换服务端和需要切换更新源的客户端。
+
+## 新服务器
+
+下面使用 Linux、Docker Compose v2 和独立数据目录。已有服务请先核对原挂载路径，勿直接切换到空目录。正式版使用 `latest` 或实际已发布的版本号；仅有测试镜像时改用 `edge`。
+
+```bash
+mkdir -p ~/nps/conf
+cd ~/nps
+curl -fSL https://raw.githubusercontent.com/Augenste99/nps/master/docker-compose.yml -o docker-compose.yml
+export NPS_TAG=latest
+docker compose pull nps
+docker compose up -d --no-build nps
+docker compose logs --tail=80 nps
+```
+
+首次启动在本机日志查看初始账号信息，勿公开日志。面板仅映射 `127.0.0.1:8081`，可在个人电脑执行 `ssh -L 18081:127.0.0.1:8081 用户名@服务器地址`，再打开 `http://127.0.0.1:18081`。远程批量部署应使用设备可达且证书可信的 HTTPS 面板，不能用本地回环地址生成远程安装命令。对外端口按需保留，注意端口冲突。
+
+## 更新已有部署
+
+在原 Compose 目录操作，保留原有 `/conf` 挂载、环境变量、端口和证书。旧 Compose 若仍指向上游镜像，请只将 `image` 改为 `ghcr.io/augenste99/nps:${NPS_TAG:-latest}`。以下备份示例仅适用于 `./conf:/conf`。先拉取成功，再停服务备份 SQLite 所在的整个目录。
+
+```bash
+export NPS_TAG=edge
+docker compose pull nps && docker compose stop nps &&
+  tar -czf "conf-$(date +%Y%m%d-%H%M%S).tar.gz" conf &&
+  docker compose up -d --no-build nps
+docker compose logs --tail=80 nps
+```
+
+备份有敏感配置，应限制访问并妥善保存。若停机后备份失败，先用 `docker compose start nps` 启动旧容器。用 `.env` 中的 `NPS_TAG=edge` 或实际版本号可持久指定镜像；终端已有同名环境变量时以终端为准。NPC 容器同理，更新原服务的 `image` 为 `ghcr.io/augenste99/npc:edge` 或正式版本，保留原连接配置。GitHub 发布不会自动重启服务器上的容器。

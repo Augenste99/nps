@@ -534,7 +534,7 @@ func TestPublicLayoutHidesAdministratorNavigationForOrdinaryUsers(t *testing.T) 
 		"isAdmin":           false,
 		"web_base_url":      "",
 		"version":           "test",
-		"github_repository": "ZiDuNet/nps",
+		"github_repository": "Augenste99/nps",
 		"LayoutContent":     "",
 	}
 	var rendered bytes.Buffer
@@ -544,7 +544,7 @@ func TestPublicLayoutHidesAdministratorNavigationForOrdinaryUsers(t *testing.T) 
 	if strings.Contains(rendered.String(), "/global/index") {
 		t.Fatal("ordinary user navigation must not contain the global settings link")
 	}
-	if !strings.Contains(rendered.String(), "https://github.com/ZiDuNet/nps/releases/latest") {
+	if !strings.Contains(rendered.String(), "https://github.com/Augenste99/nps/releases/latest") {
 		t.Fatal("console layout must link the version indicator to the canonical release page")
 	}
 

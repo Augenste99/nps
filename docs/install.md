@@ -45,7 +45,7 @@ cat > /opt/nps/docker-compose.yml << 'EOF'
 version: '3.8'
 services:
   nps:
-    image: wushuo98/nps:latest
+    image: ghcr.io/augenste99/nps:latest
     container_name: nps
     restart: unless-stopped
     environment:
@@ -84,7 +84,7 @@ http://127.0.0.1:8081
 
 ## NPS 服务端：Linux/macOS 直接运行
 
-从 [Releases](https://github.com/ZiDuNet/nps/releases) 下载对应平台的服务端包，例如：
+从 [Releases](https://github.com/Augenste99/nps/releases) 下载对应平台的服务端包，例如：
 
 - Linux x86_64：`linux_amd64_server.tar.gz`
 - Linux arm64：`linux_arm64_server.tar.gz`
@@ -260,14 +260,14 @@ Linux/macOS 日志默认在 `/var/log/npc.log`，Windows 日志默认在 `npc.ex
 ## NPC 命令行客户端：Docker 运行
 
 ```bash
-docker run -d --name npc wushuo98/npc \
+docker run -d --name npc ghcr.io/augenste99/npc \
   -server=<服务器IP>:8024 -vkey=<VerifyKey>
 ```
 
 TLS：
 
 ```bash
-docker run -d --name npc wushuo98/npc \
+docker run -d --name npc ghcr.io/augenste99/npc \
   -server=<服务器IP>:8025 -vkey=<VerifyKey> -tls_enable=true
 ```
 

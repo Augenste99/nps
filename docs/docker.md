@@ -15,7 +15,7 @@ cd /opt/nps
 version: '3.8'
 services:
   nps:
-    image: wushuo98/nps:latest
+    image: ghcr.io/augenste99/nps:latest
     container_name: nps
     restart: unless-stopped
     environment:
@@ -47,21 +47,21 @@ http://127.0.0.1:8081
 
 ## NPC 客户端
 
-NPC 也可以用 Docker 运行。镜像入口就是 `npc`，启动参数和物理机二进制一致；正式构建会发布 `wushuo98/npc` 镜像。
+NPC 也可以用 Docker 运行。镜像入口就是 `npc`，启动参数和物理机二进制一致；正式构建会发布 `ghcr.io/augenste99/npc` 镜像。
 
 完整的 NPC Docker 命令行、`npc.conf` 挂载、Compose、TLS CA、网络模式、日志排查和升级说明见：[NPC Docker 部署](client/docker.md)。
 
 普通 Bridge：
 
 ```bash
-docker run -d --name npc wushuo98/npc \
+docker run -d --name npc ghcr.io/augenste99/npc \
   -server=<服务器IP>:8024 -vkey=<VerifyKey>
 ```
 
 TLS Bridge：
 
 ```bash
-docker run -d --name npc wushuo98/npc \
+docker run -d --name npc ghcr.io/augenste99/npc \
   -server=<服务器IP>:8025 -vkey=<VerifyKey> -tls_enable=true
 ```
 
@@ -124,10 +124,10 @@ v1.1.56 起，管理员可以在面板顶栏点「立即升级」。容器内执
 
 ## 镜像平台
 
-Docker Hub：
+GHCR：
 
-- 服务端：[wushuo98/nps](https://hub.docker.com/r/wushuo98/nps)
-- 客户端：[wushuo98/npc](https://hub.docker.com/r/wushuo98/npc)
+- 服务端：[ghcr.io/augenste99/nps](https://github.com/Augenste99/nps/pkgs/container/nps)
+- 客户端：[ghcr.io/augenste99/npc](https://github.com/Augenste99/nps/pkgs/container/npc)
 
 标签约定：普通代码推送只执行 CI，不会更新 Docker 镜像。只有正式 GitHub Release（推送与源码版本一致的 `vX.Y.Z` 标签）才会构建多架构镜像，并同时推送版本号标签（如 `1.1.49`）和 `latest`。因此 `latest` 表示最近一次正式发布，生产环境也可以固定使用版本号。NPC/NPS 的软件内在线更新独立读取 GitHub Releases 的正式版本号和校验文件，不依赖 Docker 标签。
 

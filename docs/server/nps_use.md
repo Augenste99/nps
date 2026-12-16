@@ -151,19 +151,18 @@ Docker 持久化、文件权限和归档见 [1.1.44 升级说明](../upgrade-1.1
 ## 批量部署
 
 「接入与安全 → 批量部署」可以为 Linux 主机生成一条安装命令，省去手工创建客户端、
-下载 NPC、注册服务三步。命令形如：
-
-```bash
-curl -fsSL https://nps.example.com/deploy/npsd_xxxxxxxx.sh | sudo bash
-```
+下载 NPC、注册服务三步。从 HTTPS 面板复制完整命令。命令先下载脚本，
+成功后使用 `sh` 执行，root 无需 `sudo`。不要把包含部署码的命令公开。
 
 创建部署码时可以设置客户端备注、有效期和使用次数上限（`0` 为不限）。
 部署成功后新建客户端的名称带 `🔴` 前缀并同时保留备注与主机名：填了备注为
 `🔴备注_主机名`，未填备注为 `🔴主机名`，便于在客户端列表里一眼认出自动部署的机器。
 备注超过 64 字符时先压缩备注，主机名始终保留。
 执行脚本的机器会自动上报主机名，脚本按 `uname -m` 选择 amd64、arm64、armv7、
-armv6、armv5、386、mips 等对应 Release 资产；GitHub 不可达时自动尝试国内镜像，
-也可以用 `NPS_NPC_URL` 指定二进制地址。
+armv6、armv5、386、mips 等对应 Release 资产。脚本从 `Augenste99/nps`
+下载与服务端版本匹配的校验清单，先验证 SHA-256 再领取配置。即使通过
+`NPS_NPC_URL` 指定压缩包地址，也需要能读取该清单。
+OpenWrt 需要 `procd`、`tar`、`sha256sum`、CA 证书及 `curl` 或支持 POST 的 `wget`。
 
 服务安装按 systemd → OpenWrt procd → OpenRC → sysv / nohup 依次降级，
 服务名为 `npc-<客户端ID>`，因此同一台机器可以并存多个不同 VKey 的实例。
@@ -171,7 +170,7 @@ systemd 环境下脚本会校验 unit 文件与 `systemctl is-active`，失败�
 提示 `journalctl -u npc-<客户端ID> -n 50`；检测到旧版脚本遗留的 `Npc.service` 时
 会提示 `systemctl disable --now Npc` 后删除。1.1.61 之前的脚本会忽略
 `-service_name`，把服务固定注册成 `Npc.service`。
-日志位于 `/var/log/npc-<客户端ID>.log`；systemd 环境还可用
+OpenWrt 使用 `logread` 查看日志，其他环境使用 `/var/log/npc-<客户端ID>.log`；systemd 环境还可用
 `journalctl -u npc-<客户端ID>` 查看。
 
 部署码只保存 SHA-256 摘要，面板中能再次查看是因为另存了 AES-GCM 密文；

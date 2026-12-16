@@ -5,7 +5,7 @@
 页面、NPC 和旧调用方保持兼容，清单见[历史 Web API](extend/webapi.md)。
 
 API 文档固定发布在：
-[https://zidunet.github.io/nps/api.html](https://zidunet.github.io/nps/api.html)。
+[https://github.com/Augenste99/nps/blob/master/docs/api.md](https://github.com/Augenste99/nps/blob/master/docs/api.md)。
 
 ## `/api/v1` 约定
 

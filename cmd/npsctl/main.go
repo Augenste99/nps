@@ -997,7 +997,7 @@ func printSkill() {
     curl -fsSL http://<你的面板>/skill/nps.tar.gz | tar -xz -C ~/.codex/skills
 
   方式二（GitHub Release）：
-    curl -fsSL https://github.com/ZiDuNet/nps/releases/latest/download/nps-skill.tar.gz | tar -xz -C ~/.codex/skills
+    curl -fsSL https://github.com/Augenste99/nps/releases/latest/download/nps-skill.tar.gz | tar -xz -C ~/.codex/skills
 
 Claude 用户把目标目录换成 ~/.claude/skills；受限或沙箱环境可能要求
 .user_skills 目录。安装后 Codex/Claude 会自动发现 “nps” 技能，可引导部署

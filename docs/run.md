@@ -254,7 +254,7 @@ docker run -d --name nps \
   -p 127.0.0.1:8081:8081 \
   -e NPS_WEB_IP=0.0.0.0 \
   -v /opt/nps/conf:/conf \
-  wushuo98/nps
+  ghcr.io/augenste99/nps
 ```
 
 宿主机通过 `http://127.0.0.1:8081` 访问管理面板，或在前置 HTTPS 反向代理中
@@ -263,7 +263,7 @@ docker run -d --name nps \
 NPC 客户端：
 
 ```bash
-docker run -d --name npc wushuo98/npc \
+docker run -d --name npc ghcr.io/augenste99/npc \
   -server=<服务器IP>:8024 -vkey=<VerifyKey>
 ```
 

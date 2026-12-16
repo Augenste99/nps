@@ -80,7 +80,7 @@ func SupportsClientIdentity(release string) bool {
 }
 
 // GitHubRepository is the canonical source for release metadata and binaries.
-const GitHubRepository = "ZiDuNet/nps"
+const GitHubRepository = "Augenste99/nps"
 
 // Compare compares stable semantic versions such as 1.1.3 and v1.1.3.
 // It deliberately rejects branch names and prerelease tags so an updater never

@@ -158,7 +158,7 @@ NPS 之外的开放世界资源。
 ## 与 npsctl / Skill 的关系
 
 - **CLI**：`npsctl` 使用同一套 `/api/v1` 接口，适合脚本与终端；通过
-  `curl -fsSL https://raw.githubusercontent.com/ZiDuNet/nps/master/scripts/install-npsctl.sh | bash` 安装。
+  `curl -fsSL https://raw.githubusercontent.com/Augenste99/nps/master/scripts/install-npsctl.sh | bash` 安装。
   它每天在后台检查一次 GitHub 上的新版本，成功时静默替换自身；也可运行
   `npsctl self-update` 立即检查。自动更新失败只打印警告，不影响命令结果，
   设置 `NPSCTL_NO_UPDATE_CHECK=1` 可完全关闭。

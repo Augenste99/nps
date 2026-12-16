@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"ehang.io/nps/lib/file"
+	"ehang.io/nps/lib/version"
 	"github.com/astaxie/beego"
 )
 
@@ -18,7 +19,11 @@ func TestRenderDeployScriptReplacesPlaceholders(t *testing.T) {
 	for _, marker := range []string{
 		`SERVER="https://nps.example.com"`,
 		`CODE="npsd_testcode"`,
-		`ZiDuNet/nps`,
+		`REPO="` + version.GitHubRepository + `"`,
+		`releases/download/v` + version.VERSION,
+		`#!/bin/sh`,
+		`sha256sum`,
+		`--post-data`,
 		`linux_${ARCH}_client.tar.gz`,
 		`/deploy/$CODE/claim`,
 		`systemctl`,
@@ -32,10 +37,22 @@ func TestRenderDeployScriptReplacesPlaceholders(t *testing.T) {
 			t.Fatalf("deploy script misses %q", marker)
 		}
 	}
-	for _, placeholder := range []string{"__SERVER__", "__CODE__", "__REPO__"} {
+	for _, placeholder := range []string{"__SERVER__", "__CODE__", "__REPO__", "__VERSION__"} {
 		if strings.Contains(script, placeholder) {
 			t.Fatalf("deploy script still contains placeholder %s", placeholder)
 		}
+	}
+}
+
+func TestDeployCommandSupportsBusyBox(t *testing.T) {
+	cmd := deployCommandFor("https://example.org", "npsd_test")
+	for _, s := range []string{`https://example.org/deploy/npsd_test.sh`, `wget -O`, `id -u`, `then sh "$f"`, `sudo sh "$f"`} {
+		if !strings.Contains(cmd, s) {
+			t.Fatalf("missing %q in %s", s, cmd)
+		}
+	}
+	if strings.Contains(cmd, "bash") || strings.Contains(renderDeployScript("https://example.org", "npsd_test"), "URLS=(") {
+		t.Fatal("deploy still requires bash")
 	}
 }
 

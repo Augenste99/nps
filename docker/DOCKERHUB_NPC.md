@@ -9,14 +9,14 @@ NPC 可以直接容器化运行，镜像入口为 `/npc`，命令行参数和物
 ## 快速启动
 
 ```bash
-docker run -d --name npc wushuo98/npc:latest \
+docker run -d --name npc ghcr.io/augenste99/npc:latest \
   -server=<服务器IP>:8024 -vkey=<VerifyKey>
 ```
 
 TLS 模式：
 
 ```bash
-docker run -d --name npc wushuo98/npc:latest \
+docker run -d --name npc ghcr.io/augenste99/npc:latest \
   -server=<服务器IP>:8025 -vkey=<VerifyKey> -tls_enable=true
 ```
 
@@ -36,11 +36,11 @@ docker run -d \
   --name npc \
   --restart unless-stopped \
   -v /opt/npc/conf:/conf:ro \
-  wushuo98/npc:latest \
+  ghcr.io/augenste99/npc:latest \
   -config=/conf/npc.conf
 ```
 
-配置文件完整字段和规则示例见项目文档：[NPC 配置文件参考](https://zidunet.github.io/nps/client/config-file.html)。Docker 专项说明（Compose、`--network host`、自定义 CA、日志和升级）见：[NPC Docker 部署](https://zidunet.github.io/nps/client/docker.html)。
+配置文件完整字段和规则示例见项目文档：[NPC 配置文件参考](https://github.com/Augenste99/nps/blob/master/docs/client/config-file.md)。Docker 专项说明（Compose、`--network host`、自定义 CA、日志和升级）见：[NPC Docker 部署](https://github.com/Augenste99/nps/blob/master/docs/client/docker.md)。
 
 NPC 镜像基于 `scratch`，容器内没有 `sh` 或 `curl`；请使用 `docker logs npc` 查看日志。修改挂载配置后需要重启或重建容器。
 
@@ -56,4 +56,4 @@ NPC 镜像基于 `scratch`，容器内没有 `sh` 或 `curl`；请使用 `docker
 
 推荐在服务端 Web 面板管理客户端和隧道，客户端使用无配置文件模式连接。
 
-项目地址：https://github.com/ZiDuNet/nps
+项目地址：https://github.com/Augenste99/nps

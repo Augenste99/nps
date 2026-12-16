@@ -18,13 +18,15 @@ if grep -q "buster" /etc/apt/sources.list; then
 fi
 git --version
 
-GO_VERSION="${GO_VERSION:-1.26.8}"
+GO_VERSION=1.26.10
 curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz" -o /tmp/go.tgz
+echo 'ccfe7ae822d2c2f41f4fe7c956199967a4dac22d0ee0d2b2bfdb440aab3b20c5  /tmp/go.tgz' | sha256sum -c -
 rm -rf /usr/local/go
 tar -C /usr/local -xzf /tmp/go.tgz
 export PATH="/usr/local/go/bin:$PATH"
-export GOTOOLCHAIN=auto
+export GOTOOLCHAIN=local
 go version
+test "$(go env GOVERSION)" = "go${GO_VERSION}"
 
 GO111MODULE=on go install fyne.io/tools/cmd/fyne@latest
 export PATH="$PATH:$(go env GOPATH)/bin"

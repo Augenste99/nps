@@ -162,7 +162,8 @@ func sanitizeDeployHost(raw string) (string, error) {
 }
 
 func deployCommandFor(base, code string) string {
-	return fmt.Sprintf("curl -fsSL %s/deploy/%s.sh | sudo bash", base, code)
+	// OpenWrt normally runs as root with BusyBox sh and wget, without sudo.
+	return fmt.Sprintf(`(u='%s/deploy/%s.sh'; f=$(mktemp) || exit 1; trap 'rm -f "$f"' EXIT; if command -v curl >/dev/null 2>&1; then curl -gfsSL "$u" -o "$f"; else wget -O "$f" "$u"; fi && if [ "$(id -u)" = 0 ]; then sh "$f"; else sudo sh "$f"; fi)`, base, code)
 }
 
 // deployCodeOwner resolves who owns a new code. Ordinary users own their codes;

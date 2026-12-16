@@ -1,14 +1,14 @@
 ---
 name: nps
 description: >-
-  Operate a NPS Pro (ZiDuNet/nps) control plane. Use it when the user wants to
+  Operate a NPS Pro (Augenste99/nps) control plane. Use it when the user wants to
   deploy an NPC client, list or manage clients, tunnels, domain reverse proxies,
   users, audit logs, or obtain the /mcp integration snippet for a running NPS
   server.
 metadata:
   version: "1.1.61"
   license: "GPL-3.0-or-later"
-  source: "https://github.com/ZiDuNet/nps/tree/master/web/skills/nps"
+  source: "https://github.com/Augenste99/nps/tree/master/web/skills/nps"
 ---
 
 # NPS Pro Skill

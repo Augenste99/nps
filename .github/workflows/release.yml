@@ -1,33 +1,62 @@
-name: Release
+name: Fork sync and release
 
 on:
-  push:
-    tags:
-      - 'v*'
+  schedule:
+    - cron: '17 */6 * * *'
   workflow_dispatch:
     inputs:
-      release_tag:
-        description: '要发布的 Git 标签，例如 v1.1.18；必须与源码版本一致'
-        required: false
-        type: string
+      publish:
+        description: '通过测试后推送 master、标签、GitHub Release 和 GHCR（不勾选只试编译）'
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: release-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: fork-release-master
+  cancel-in-progress: false
 
 env:
+  GO_VERSION: '1.26.10'
+  GOTOOLCHAIN: local
   GUI_DIR: cmd/npc/npc-gui
   FRONTEND_DIR: cmd/npc/npc-gui/frontend
   WAILS_VERSION: v3.0.0-beta.12
   APP_NAME: npc-gui
 
 jobs:
+  prepare:
+    if: >-
+      github.repository == 'Augenste99/nps' && github.ref == 'refs/heads/master' &&
+      (github.event_name == 'workflow_dispatch' || vars.FORK_AUTO_RELEASE == 'true')
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.merge.outputs.tag }}
+      sha: ${{ steps.merge.outputs.sha }}
+      upstream: ${{ steps.merge.outputs.upstream }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Merge latest stable upstream release locally
+        id: merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/fork/prepare.sh
+      - uses: actions/upload-artifact@v4
+        if: steps.merge.outputs.sha != ''
+        with:
+          name: fork-candidate
+          path: ${{ runner.temp }}/candidate.bundle
+          if-no-files-found: error
+          retention-days: 3
 
   # ==================== 发布前置校验 ====================
   validate_release:
+    needs: prepare
+    if: needs.prepare.outputs.sha != ''
     name: Validate source and release provenance
     runs-on: ubuntu-latest
     steps:
@@ -35,11 +64,26 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/fork
+        with:
+          sha: ${{ needs.prepare.outputs.sha }}
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
-          check-latest: true
+          go-version: ${{ env.GO_VERSION }}
+      - name: Check compiler and OpenWrt installer
+        run: |
+          test "$(go env GOVERSION)" = "go$GO_VERSION"
+          grep -Fxq "GO_VERSION=$GO_VERSION" build.android.sh
+          grep -Fxq 'export GOTOOLCHAIN=local' build.android.sh
+          for file in Dockerfile.npc Dockerfile.nps; do
+            grep -Fq "golang:$GO_VERSION AS builder" "$file"
+            grep -Fxq "ENV GOTOOLCHAIN=local" "$file"
+          done
+          sudo apt-get update
+          sudo apt-get install -y busybox
+          bash .github/fork/test-openwrt.sh
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -81,50 +125,36 @@ jobs:
           ./bridge ./client ./cmd/npc ./cmd/nps
           ./lib/config ./lib/conn ./lib/file ./lib/fnos ./lib/install ./lib/connectionlog ./lib/jsonlog
           ./server ./server/connection ./server/proxy ./server/tool ./server/usage ./web/...
-      - name: Validate formal release source
-        if: ${{ github.ref_type == 'tag' || inputs.release_tag != '' }}
-        env:
-          RELEASE_TAG_INPUT: ${{ inputs.release_tag }}
-        run: |
-          release_tag="${RELEASE_TAG_INPUT:-$GITHUB_REF_NAME}"
-          source_version="$(sed -nE 's/^const VERSION = "([^"]+)"$/\1/p' lib/version/version.go)"
-          expected_tag="v${source_version}"
-          if [ -z "$source_version" ] || [ "$release_tag" != "$expected_tag" ]; then
-            echo "Release tag must equal ${expected_tag:-vX.Y.Z}; got $release_tag"
-            exit 1
-          fi
-          git fetch --force origin master "refs/tags/${release_tag}:refs/tags/${release_tag}"
-          tag_commit="$(git rev-list -n 1 "$release_tag")"
-          checkout_commit="$(git rev-parse HEAD)"
-          master_commit="$(git rev-parse origin/master)"
-          if [ "$tag_commit" != "$checkout_commit" ]; then
-            echo "Release tag $release_tag must point to the checked-out source commit"
-            exit 1
-          fi
-          if [ "$tag_commit" != "$master_commit" ]; then
-            echo "Release tag $release_tag must point to the current origin/master commit"
-            exit 1
-          fi
 
   # ==================== 跨平台服务端/客户端打包 ====================
   build_assets:
-    needs: validate_release
-    if: github.ref_type == 'tag' || inputs.release_tag != ''
+    needs: [prepare, validate_release]
     runs-on: ubuntu-latest
     steps:
       - name: Check out code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/fork
+        with:
+          sha: ${{ needs.prepare.outputs.sha }}
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
-          check-latest: true
+          go-version: ${{ env.GO_VERSION }}
       - name: Download dependencies
         run: go mod download
       - name: Build
         run: |
+          test "$(go env GOVERSION)" = "go$GO_VERSION"
           chmod +x build.assets.sh
           ./build.assets.sh
+          for archive in *_client.tar.gz *_server.tar.gz; do
+            tar -xOzf "$archive" > "$RUNNER_TEMP/product"
+            go version -m "$RUNNER_TEMP/product" > "$RUNNER_TEMP/product.meta"
+            test "$(awk 'NR==1 {print $NF}' "$RUNNER_TEMP/product.meta")" = "go$GO_VERSION"
+          done
       - name: Upload cross-platform CLI artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -141,12 +171,17 @@ jobs:
 
   # ==================== Android APK ====================
   build_android:
-    needs: validate_release
-    if: github.ref_type == 'tag' || inputs.release_tag != ''
+    needs: [prepare, validate_release]
     runs-on: ubuntu-latest
     steps:
       - name: Check out code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/fork
+        with:
+          sha: ${{ needs.prepare.outputs.sha }}
       - name: Build
         run: |
           chmod +x build.android.sh
@@ -160,15 +195,20 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # ==================== Docker 镜像 ====================
+  # ==================== fnOS ====================
   build_fnos:
     name: fnOS FPK
-    needs: build_assets
-    if: github.ref_type == 'tag' || inputs.release_tag != ''
+    needs: [prepare, build_assets]
     runs-on: ubuntu-latest
     steps:
       - name: Check out code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/fork
+        with:
+          sha: ${{ needs.prepare.outputs.sha }}
       - name: Download CLI assets
         uses: actions/download-artifact@v4
         with:
@@ -204,9 +244,11 @@ jobs:
           retention-days: 14
 
   build_docker:
-    needs: validate_release
-    if: github.ref_type == 'tag' || inputs.release_tag != ''
+    needs: [prepare, validate_release]
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        image: [nps, npc]
     env:
       DOCKER_BUILD_RECORD_UPLOAD: false
     steps:
@@ -214,86 +256,37 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Set Docker tags
-        env:
-          RELEASE_TAG_INPUT: ${{ inputs.release_tag }}
-        run: |
-          source_version="$(sed -nE 's/^const VERSION = "([^"]+)"$/\1/p' lib/version/version.go)"
-          if [ -z "$source_version" ]; then
-            echo "Unable to read lib/version.VERSION"
-            exit 1
-          fi
-          release_tag="${RELEASE_TAG_INPUT:-}"
-          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
-            release_tag="$GITHUB_REF_NAME"
-          fi
-          if [ -n "$release_tag" ]; then
-            expected_tag="v${source_version}"
-            if [ "$release_tag" != "$expected_tag" ]; then
-              echo "Release tag $release_tag does not match $expected_tag"
-              exit 1
-            fi
-            release_version="$source_version"
-          else
-            release_version="sha-${GITHUB_SHA::7}"
-          fi
-          printf 'RELEASE_VERSION=%s\n' "$release_version" >> "$GITHUB_ENV"
+          persist-credentials: false
+      - uses: ./.github/fork
+        with:
+          sha: ${{ needs.prepare.outputs.sha }}
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
-      - name: Login to DockerHub
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Build and push nps
+      - name: Build multi-platform OCI archive without registry credentials
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: ./Dockerfile.nps
+          file: ./Dockerfile.${{ matrix.image }}
           platforms: linux/amd64,linux/arm/v7,linux/arm64
-          push: true
-          build-args: |
-            GOPROXY=https://proxy.golang.org,direct
-          cache-from: type=gha,scope=nps
-          cache-to: type=gha,mode=max,scope=nps
-          tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/nps:${{ env.RELEASE_VERSION }}
-            ${{ secrets.DOCKERHUB_USERNAME }}/nps:latest
-      - name: Build and push npc
-        uses: docker/build-push-action@v6
+          provenance: false
+          outputs: type=oci,dest=${{ runner.temp }}/${{ matrix.image }}.oci
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ needs.prepare.outputs.sha }}
+            org.opencontainers.image.version=${{ needs.prepare.outputs.tag }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+      - uses: actions/upload-artifact@v4
         with:
-          context: .
-          file: ./Dockerfile.npc
-          platforms: linux/amd64,linux/arm/v7,linux/arm64
-          push: true
-          build-args: |
-            GOPROXY=https://proxy.golang.org,direct
-          cache-from: type=gha,scope=npc
-          cache-to: type=gha,mode=max,scope=npc
-          tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/npc:${{ env.RELEASE_VERSION }}
-            ${{ secrets.DOCKERHUB_USERNAME }}/npc:latest
-      - name: Update Docker Hub description for nps
-        uses: peter-evans/dockerhub-description@v4
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-          repository: ${{ secrets.DOCKERHUB_USERNAME }}/nps
-          readme-filepath: ./docker/DOCKERHUB_NPS.md
-      - name: Update Docker Hub description for npc
-        uses: peter-evans/dockerhub-description@v4
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-          repository: ${{ secrets.DOCKERHUB_USERNAME }}/npc
-          readme-filepath: ./docker/DOCKERHUB_NPC.md
+          name: image-${{ matrix.image }}
+          path: ${{ runner.temp }}/${{ matrix.image }}.oci
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
 
   # ==================== Windows GUI ====================
   build_windows_gui:
-    needs: validate_release
-    if: github.ref_type == 'tag' || inputs.release_tag != ''
+    needs: [prepare, validate_release]
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -311,6 +304,12 @@ jobs:
     steps:
       - name: Check out code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/fork
+        with:
+          sha: ${{ needs.prepare.outputs.sha }}
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -322,8 +321,9 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version-file: ${{ env.GUI_DIR }}/go.mod
-          check-latest: true
+          go-version: ${{ env.GO_VERSION }}
+      - shell: bash
+        run: test "$(go env GOVERSION)" = "go$GO_VERSION"
       - name: Install Wails CLI
         shell: bash
         working-directory: ${{ env.GUI_DIR }}
@@ -345,6 +345,7 @@ jobs:
           $env:GOOS = "windows"
           $env:GOARCH = "${{ matrix.arch }}"
           wails3 build --tags npcgui
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Set-Location bin
           $zipName = "$env:APP_NAME-${{ matrix.os_name }}-${{ matrix.arch }}.zip"
           $exe = Get-ChildItem -Path . -Filter *.exe | Select-Object -First 1
@@ -356,6 +357,8 @@ jobs:
             Get-ChildItem -Path . | Format-Table -AutoSize
             exit 1
           }
+          $meta = go version -m $exe.FullName
+          if ($LASTEXITCODE -ne 0 -or !$meta[0].EndsWith("go$env:GO_VERSION") -or !($meta -match 'GOARCH=${{ matrix.arch }}$')) { throw "Unexpected compiler or architecture" }
           Compress-Archive -Path $exe.Name -DestinationPath $zipName -Force
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
@@ -366,8 +369,7 @@ jobs:
 
   # ==================== macOS GUI ====================
   build_macos_gui:
-    needs: validate_release
-    if: github.ref_type == 'tag' || inputs.release_tag != ''
+    needs: [prepare, validate_release]
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -384,6 +386,12 @@ jobs:
     steps:
       - name: Check out code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/fork
+        with:
+          sha: ${{ needs.prepare.outputs.sha }}
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -395,8 +403,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version-file: ${{ env.GUI_DIR }}/go.mod
-          check-latest: true
+          go-version: ${{ env.GO_VERSION }}
+      - run: test "$(go env GOVERSION)" = "go$GO_VERSION"
       - name: Install Wails CLI
         shell: bash
         working-directory: ${{ env.GUI_DIR }}
@@ -426,6 +434,10 @@ jobs:
             ls -la
             exit 1
           fi
+          exe="$app"
+          if [ -d "$app" ]; then exe="$app/Contents/MacOS/$APP_NAME"; fi
+          go version -m "$exe" > "$RUNNER_TEMP/gui.meta"
+          test "$(awk 'NR==1 {print $NF}' "$RUNNER_TEMP/gui.meta")" = "go$GO_VERSION"
           zip -q -r "$APP_NAME-${{ matrix.os_name }}-${{ matrix.arch }}.zip" "$app"
       - name: Upload macOS artifact
         uses: actions/upload-artifact@v4
@@ -436,8 +448,7 @@ jobs:
 
   # ==================== Linux GUI ====================
   build_linux_gui:
-    needs: validate_release
-    if: github.ref_type == 'tag' || inputs.release_tag != ''
+    needs: [prepare, validate_release]
     runs-on: ubuntu-latest
     env:
       WAILS_TAGS: webkit2_41
@@ -450,6 +461,12 @@ jobs:
     steps:
       - name: Check out code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/fork
+        with:
+          sha: ${{ needs.prepare.outputs.sha }}
       - name: Install Linux dependencies
         run: |
           sudo apt-get update
@@ -465,8 +482,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version-file: ${{ env.GUI_DIR }}/go.mod
-          check-latest: true
+          go-version: ${{ env.GO_VERSION }}
+      - run: test "$(go env GOVERSION)" = "go$GO_VERSION"
       - name: Install Wails CLI
         shell: bash
         working-directory: ${{ env.GUI_DIR }}
@@ -517,6 +534,8 @@ jobs:
             ls -la
             exit 1
           fi
+          go version -m "$bin" > "$RUNNER_TEMP/gui.meta"
+          test "$(awk 'NR==1 {print $NF}' "$RUNNER_TEMP/gui.meta")" = "go$GO_VERSION"
           zip -q "$APP_NAME-${{ matrix.os_name }}-${{ matrix.arch }}.zip" "$bin"
       - name: Test GUI backend
         working-directory: ${{ env.GUI_DIR }}
@@ -531,74 +550,39 @@ jobs:
   # ==================== 正式 Release 汇总上传 ====================
   publish_release:
     runs-on: ubuntu-latest
-    needs: [build_assets, build_android, build_windows_gui, build_macos_gui, build_linux_gui, build_fnos]
-    if: github.ref_type == 'tag' || inputs.release_tag != ''
+    needs: [prepare, build_assets, build_android, build_windows_gui, build_macos_gui, build_linux_gui, build_fnos, build_docker]
+    permissions:
+      contents: write
+      packages: write
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
+      SOURCE_SHA: ${{ needs.prepare.outputs.upstream }}
+      CANDIDATE: ${{ needs.prepare.outputs.sha }}
     steps:
       - name: Check out code
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Validate release tag
-        env:
-          RELEASE_TAG_INPUT: ${{ inputs.release_tag }}
-        run: |
-          release_tag="${RELEASE_TAG_INPUT:-$GITHUB_REF_NAME}"
-          source_version="$(sed -nE 's/^const VERSION = "([^"]+)"$/\1/p' lib/version/version.go)"
-          expected_tag="v${source_version}"
-          if [ -z "$source_version" ] || [ "$release_tag" != "$expected_tag" ]; then
-            echo "Release tag must equal ${expected_tag:-vX.Y.Z}; got $release_tag"
-            exit 1
-          fi
+      - uses: ./.github/fork
+        with:
+          sha: ${{ needs.prepare.outputs.sha }}
       - name: Download build artifacts
         uses: actions/download-artifact@v4
         with:
           pattern: "*"
-          path: release-assets
+          path: ${{ runner.temp }}/products
           merge-multiple: true
-      - name: Generate checksums
-        run: |
-          cd release-assets
-          find . -maxdepth 1 -type f \( -name '*.tar.gz' -o -name '*.apk' -o -name '*.zip' -o -name 'npsctl_*' \) -print0 \
-            | sort -z | xargs -0 -r sha256sum > checksums.txt
-          find . -maxdepth 1 -type f -name '*.fpk' -print0 \
-            | sort -z | xargs -0 -r sha256sum >> checksums.txt
-          test -s checksums.txt
-      - name: Prepare release notes from changelog
+      - name: Verify artifacts and prepare release
         env:
-          RELEASE_TAG_INPUT: ${{ inputs.release_tag }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          release_tag="${RELEASE_TAG_INPUT:-$GITHUB_REF_NAME}"
-          version="${release_tag#v}"
-          start=$(grep -nF "## [$version]" CHANGELOG.md | head -n1 | cut -d: -f1)
-          if [ -z "$start" ]; then
-            echo "CHANGELOG.md has no section for $release_tag" >&2
-            exit 1
+          if ! command -v skopeo >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y skopeo
           fi
-          next=$(awk -v start="$start" 'NR > start && /^## \[/ { print NR; exit }' CHANGELOG.md)
-          if [ -n "$next" ]; then
-            sed -n "${start},$((next - 1))p" CHANGELOG.md > release-notes.md
-          else
-            tail -n +"$start" CHANGELOG.md > release-notes.md
-          fi
-          previous_tag=$(git describe --tags --abbrev=0 "${release_tag}^" 2>/dev/null || true)
-          if [ -n "$previous_tag" ]; then
-            printf '\n**Full Changelog**: https://github.com/%s/compare/%s...%s\n' \
-              "$GITHUB_REPOSITORY" "$previous_tag" "$release_tag" >> release-notes.md
-          fi
-          test -s release-notes.md
-      - name: Publish release assets
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ inputs.release_tag || github.ref_name }}
-          target_commitish: ${{ github.sha }}
-          body_path: release-notes.md
-          make_latest: true
-          files: |
-            release-assets/*.tar.gz
-            release-assets/*.apk
-            release-assets/*.zip
-            release-assets/*.fpk
-            release-assets/npsctl_*
-            release-assets/checksums.txt
+          bash .github/fork/verify.sh
+      - name: Push tested commit, GHCR images and GitHub Release
+        if: github.event_name == 'schedule' || inputs.publish
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/fork/publish.sh

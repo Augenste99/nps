@@ -1,0 +1,29 @@
+name: Restore fork candidate
+description: Load the exact merge tested by every job, without pushing a branch.
+inputs:
+  sha:
+    description: Expected commit
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v4
+      with:
+        name: fork-candidate
+        path: ${{ runner.temp }}/fork-source
+    - shell: bash
+      env:
+        EXPECTED_SHA: ${{ inputs.sha }}
+      run: |
+        set -euo pipefail
+        bundle="$RUNNER_TEMP/fork-source/candidate.bundle"
+        test -f "$bundle"
+        if [[ "$EXPECTED_SHA" != "$GITHUB_SHA" ]]; then
+          git bundle verify "$bundle"
+          git fetch --no-tags "$bundle" HEAD
+          test "$(git rev-parse FETCH_HEAD)" = "$EXPECTED_SHA"
+          git checkout --detach "$EXPECTED_SHA"
+        fi
+        test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+        git merge-base --is-ancestor "$GITHUB_SHA" HEAD
+        git diff --exit-code "$GITHUB_SHA" HEAD -- .github/workflows .github/fork

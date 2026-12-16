@@ -1,9 +1,9 @@
 ﻿# NPS <sub>v1.1.61</sub>
 
-[![](https://img.shields.io/github/v/release/ZiDuNet/nps.svg)](https://github.com/ZiDuNet/nps/releases)
-[![](https://img.shields.io/github/stars/ZiDuNet/nps.svg)](https://github.com/ZiDuNet/nps/stargazers)
-[![](https://img.shields.io/github/forks/ZiDuNet/nps.svg)](https://github.com/ZiDuNet/nps/network/members)
-[![](https://img.shields.io/docker/pulls/wushuo98/nps.svg)](https://hub.docker.com/r/wushuo98/nps)
+[![](https://img.shields.io/github/v/release/Augenste99/nps.svg)](https://github.com/Augenste99/nps/releases)
+[![](https://img.shields.io/github/stars/Augenste99/nps.svg)](https://github.com/Augenste99/nps/stargazers)
+[![](https://img.shields.io/github/forks/Augenste99/nps.svg)](https://github.com/Augenste99/nps/network/members)
+[![](https://img.shields.io/badge/GHCR-nps-2088ff)](https://github.com/Augenste99/nps/pkgs/container/nps)
 
 NPS 是一款轻量级、高性能、功能强大的**内网穿透**代理服务器。支持 **TCP/UDP 流量转发、HTTP(S) 反向代理、HTTP / SOCKS 混合代理、P2P 穿透**等，并配备现代化 Web 管理面板。
 
@@ -66,7 +66,7 @@ docker run -d --name nps \
   -p 127.0.0.1:8081:8081 \
   -e NPS_WEB_IP=0.0.0.0 \
   -v /opt/nps/conf:/conf \
-  wushuo98/nps
+  ghcr.io/augenste99/nps
 ```
 
 新安装默认只监听本机。使用上面的 Docker 示例时，请在宿主机访问 `http://127.0.0.1:8081`，或通过 HTTPS 反向代理发布该回环端口。首次启动会在终端打印管理员账号 `admin` 和随机生成的密码。发布模板中的 `CHANGE_ME` 和历史弱默认值会自动轮换；显式自定义值或留空值会保留（历史共享密钥 `public_vkey=123` 会被关闭）。
@@ -106,7 +106,7 @@ docker run -d --name nps \
 
 # Docker
 docker run -d --name npc \
-  wushuo98/npc -server=<IP>:8024 -vkey=<密钥>
+  ghcr.io/augenste99/npc -server=<IP>:8024 -vkey=<密钥>
 ```
 
 > 💡 **推荐无配置文件模式**：删除 npc 目录下的 `conf` 文件夹，所有配置在服务端 Web 面板管理。
@@ -176,17 +176,19 @@ wails3 build --tags npcgui
 
 ## Docker
 
-### Docker Hub
+### GHCR
 
-- **服务端**: [wushuo98/nps](https://hub.docker.com/r/wushuo98/nps)
-- **客户端**: [wushuo98/npc](https://hub.docker.com/r/wushuo98/npc)
+本仓库基于 [ZiDuNet/nps](https://github.com/ZiDuNet/nps)，优化了 OpenWrt 批量安装，发布构建固定 Go 1.26.10。参见 [Fork 发布与部署](docs/fork-deploy.md)，区分正式版和 `edge` 测试版。
+
+- **服务端**: [ghcr.io/augenste99/nps](https://github.com/Augenste99/nps/pkgs/container/nps)
+- **客户端**: [ghcr.io/augenste99/npc](https://github.com/Augenste99/nps/pkgs/container/npc)
 
 ### docker-compose 一键部署
 
 ```bash
-git clone https://github.com/ZiDuNet/nps.git
+git clone https://github.com/Augenste99/nps.git
 cd nps
-docker-compose up -d
+docker compose up -d --no-build
 ```
 
 ## 宝塔面板
@@ -241,4 +243,4 @@ docker-compose up -d
 
 ## 致谢
 
-项目仓库：[ZiDuNet/nps](https://github.com/ZiDuNet/nps)。
+项目仓库：[Augenste99/nps](https://github.com/Augenste99/nps)。

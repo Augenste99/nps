@@ -11,7 +11,7 @@ NPC GUI 是基于 Wails 的桌面客户端，适合 Windows/macOS/Linux 桌面�
 
 ## 下载
 
-从 [Releases](https://github.com/ZiDuNet/nps/releases) 下载 GUI 压缩包。当前 CI 会构建：
+从 [Releases](https://github.com/Augenste99/nps/releases) 下载 GUI 压缩包。当前 CI 会构建：
 
 | 系统 | 架构 | 产物 |
 |------|------|------|

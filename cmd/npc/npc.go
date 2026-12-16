@@ -738,7 +738,7 @@ func printSlogan() {
 
 	fmt.Println()
 	fmt.Printf("  %s\n", yellow("NPS 内网穿透客户端 v"+version.VERSION))
-	fmt.Printf("  %s\n", "https://github.com/ZiDuNet/nps")
+	fmt.Printf("  %s\n", "https://github.com/"+version.GitHubRepository)
 	fmt.Printf("  当前版本：%s\n", version.VERSION)
 	fmt.Println()
 	fmt.Println("  [1] 注册系统服务")
@@ -965,7 +965,7 @@ func systemPro(flag string, serviceName string, command quickcommand.Command) {
 	svcConfig := newNpcServiceConfig(
 		serviceName,
 		serviceName,
-		"NPS内网穿透客户端，支持tcp、udp流量转发，支持内网http代理，地址：https://github.com/ZiDuNet/nps",
+		"NPS内网穿透客户端，支持tcp、udp流量转发，支持内网http代理，地址：https://github.com/"+version.GitHubRepository,
 	)
 
 	if flag == "1" {

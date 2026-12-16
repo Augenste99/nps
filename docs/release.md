@@ -8,8 +8,7 @@
 - 版本号唯一来源：`lib/version/version.go` 的 `VERSION`。
 - 正式 tag 必须等于 `v{VERSION}`，例如源码为 `1.1.52` 时 tag 只能是
   `v1.1.52`。
-- tag 必须指向当前 `origin/master` 的提交；`release.yml` 的
-  `validate_release` 会强制校验这两点。
+- `prepare.sh` 核对上游标签与源码版本，发布阶段同时推送测试过的提交与对应标签。
 - 补丁版本只递增最后一位；不要复用或移动已发布 tag，回滚请发新补丁版本。
 
 ## 发版前必须同步的版本位置
@@ -103,9 +102,9 @@ CLI 冒烟至少覆盖：
 2. 完成上面的版本位置、文档和本地验证。
 3. 提交：`release: vX.Y.Z <摘要>`。
 4. 推送 `master`，等 CI 通过。
-5. 打 tag：`git tag -a vX.Y.Z -m "NPS vX.Y.Z"`。
-6. 推送 tag：`git push origin vX.Y.Z`（Release workflow 由 tag 触发）。
-7. 用 `gh run watch` 盯完 `Release` workflow，失败立即定位，不要重复打 tag。
+5. 在 `master` 运行 `Fork sync and release`，先不勾选发布进行试编译。
+6. 检查通过后再次运行并勾选发布。无需本地打标签。已发布版本不会被覆盖。
+7. 同一版本的本地修改可以运行 `Docker GHCR (master)`。详见[部署说明](fork-deploy.md)。
 
 ## 发布资产检查
 
@@ -122,8 +121,8 @@ CLI 冒烟至少覆盖：
 发布后用 `gh release view vX.Y.Z --json assets` 核对关键资产，并实际测试：
 
 ```bash
-curl -fsSL https://github.com/ZiDuNet/nps/releases/latest/download/nps-skill.tar.gz | tar -tz
-curl -fsSL https://github.com/ZiDuNet/nps/releases/latest/download/npsctl_linux_amd64 -o /tmp/npsctl
+curl -fsSL https://github.com/Augenste99/nps/releases/latest/download/nps-skill.tar.gz | tar -tz
+curl -fsSL https://github.com/Augenste99/nps/releases/latest/download/npsctl_linux_amd64 -o /tmp/npsctl
 chmod +x /tmp/npsctl && /tmp/npsctl version
 ```
 
@@ -133,7 +132,7 @@ Docker 用户还要确认 `nps` / `npc` 的版本标签和 `latest` 指向新版
 
 - GitHub 首页 README 标题显示新版本号。
 - `docs/README.md`、`docs/changelog.md` 顶部为新版本；`docs/upgrade/index.md` 已列出该版本。
-- Release Notes 来自 `CHANGELOG.md` 对应段落，且包含 Full Changelog 链接。
+- Release Notes 包含上游来源、实际修改提交、Go 版本和 GHCR 镜像地址。
 - 面板 `GET /api/v1/`（若设置了 `web_base_url`，需在前面添加该路径前缀）与
   `npsctl version` 一致。
 
@@ -154,5 +153,5 @@ Docker 用户还要确认 `nps` / `npc` 的版本标签和 `latest` 指向新版
 
 - 不在带有其他开发分支未提交改动的工作区直接切分支发版。
 - 不把其他 Agent / 开发分支的未提交文件混入发版提交。
-- 不用 `workflow_dispatch` 代替 tag 发布，除非只是验证流水线。
+- 不用测试镜像覆盖正式版的版本号或 `latest`。
 - 不移动、不删除已发布 tag；需要修复时递增版本重新发布。

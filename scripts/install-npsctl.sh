@@ -2,10 +2,10 @@
 # Install the npsctl CLI for NPS Pro.
 # Downloads the matching release binary and falls back to mirrors when GitHub
 # is unreachable. Usage:
-#   curl -fsSL https://raw.githubusercontent.com/ZiDuNet/nps/master/scripts/install-npsctl.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/Augenste99/nps/master/scripts/install-npsctl.sh | bash
 set -euo pipefail
 
-REPO="ZiDuNet/nps"
+REPO="Augenste99/nps"
 VERSION="latest"
 BIN_NAME="npsctl"
 INSTALL_DIR="${NPSCTL_INSTALL_DIR:-$HOME/.local/bin}"

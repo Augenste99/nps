@@ -2,7 +2,7 @@
 
 NPC 是主动连接 NPS 的客户端容器。普通 TCP、KCP、TLS Bridge 隧道不需要给 NPC 映射公网端口；容器只需要能够访问 NPS 的 Bridge 地址，以及能够访问 `npc.conf` 中填写的内网目标。
 
-镜像地址：[`wushuo98/npc`](https://hub.docker.com/r/wushuo98/npc)。本文同时介绍命令行模式、配置文件模式和 Docker Compose 模式。
+镜像地址：[`ghcr.io/augenste99/npc`](https://github.com/Augenste99/nps/pkgs/container/npc)。本文同时介绍命令行模式、配置文件模式和 Docker Compose 模式。
 
 ## 选择启动方式
 
@@ -19,12 +19,12 @@ NPC 是主动连接 NPS 的客户端容器。普通 TCP、KCP、TLS Bridge 隧�
 先在 NPS Web 面板创建客户端，复制该客户端的 `VerifyKey`，然后启动容器：
 
 ```bash
-docker pull wushuo98/npc:latest
+docker pull ghcr.io/augenste99/npc:latest
 
 docker run -d \
   --name npc \
   --restart unless-stopped \
-  wushuo98/npc:latest \
+  ghcr.io/augenste99/npc:latest \
   -server=<NPS地址>:8024 \
   -vkey=<VerifyKey>
 ```
@@ -35,7 +35,7 @@ docker run -d \
 docker run -d \
   --name npc \
   --restart unless-stopped \
-  wushuo98/npc:latest \
+  ghcr.io/augenste99/npc:latest \
   -server=<NPS地址>:8025 \
   -vkey=<VerifyKey> \
   -tls_enable=true
@@ -47,7 +47,7 @@ docker run -d \
 docker run -d \
   --name npc \
   --restart unless-stopped \
-  wushuo98/npc:latest \
+  ghcr.io/augenste99/npc:latest \
   -server=<NPS地址>:8024 \
   -vkey=<VerifyKey1>,<VerifyKey2>
 ```
@@ -56,7 +56,7 @@ docker run -d \
 
 ## 使用 `npc.conf`
 
-NPC 镜像不会自动生成配置文件。仓库中的 [`conf/npc.conf`](https://github.com/ZiDuNet/nps/blob/master/conf/npc.conf) 是参考模板，需要复制到宿主机后再修改。
+NPC 镜像不会自动生成配置文件。仓库中的 [`conf/npc.conf`](https://github.com/Augenste99/nps/blob/master/conf/npc.conf) 是参考模板，需要复制到宿主机后再修改。
 
 ### 1. 准备配置目录
 
@@ -84,7 +84,7 @@ docker run -d \
   --name npc \
   --restart unless-stopped \
   -v /opt/npc/conf:/conf:ro \
-  wushuo98/npc:latest \
+  ghcr.io/augenste99/npc:latest \
   -config=/conf/npc.conf
 ```
 
@@ -106,7 +106,7 @@ server_port=10022
 ```yaml
 services:
   npc:
-    image: wushuo98/npc:latest
+    image: ghcr.io/augenste99/npc:latest
     container_name: npc
     restart: unless-stopped
     volumes:
@@ -136,7 +136,7 @@ docker run -d \
   --restart unless-stopped \
   --network host \
   -v /opt/npc/conf:/conf:ro \
-  wushuo98/npc:latest \
+  ghcr.io/augenste99/npc:latest \
   -config=/conf/npc.conf
 ```
 
@@ -145,7 +145,7 @@ Compose 写法：
 ```yaml
 services:
   npc:
-    image: wushuo98/npc:latest
+    image: ghcr.io/augenste99/npc:latest
     container_name: npc
     restart: unless-stopped
     network_mode: host
@@ -171,7 +171,7 @@ services:
 ```yaml
 services:
   npc:
-    image: wushuo98/npc:latest
+    image: ghcr.io/augenste99/npc:latest
     restart: unless-stopped
     volumes:
       - ./conf:/conf:ro
@@ -251,7 +251,7 @@ docker compose pull
 docker compose up -d
 ```
 
-回滚时把 `image` 改回上一个版本号，例如 `wushuo98/npc:1.1.26`，再执行 `docker compose up -d`。NPC 容器升级不会修改挂载的 `npc.conf`。
+回滚时把 `image` 改回本仓库已经发布的上一个版本号或提交标签，再执行 `docker compose up -d`。NPC 容器升级不会修改挂载的 `npc.conf`。
 
 ## 相关文档
 
