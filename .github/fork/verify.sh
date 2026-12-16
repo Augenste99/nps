@@ -6,13 +6,14 @@ grep -Fxq "const VERSION = \"${TAG#v}\"" lib/version/version.go
 grep -Fxq "const GitHubRepository = \"$GITHUB_REPOSITORY\"" lib/version/version.go
 cd "$RUNNER_TEMP/products"
 mkdir release
-mv -- *.tar.gz *.apk *.zip *.fpk npsctl_* release/
+mv -- *_client.tar.gz *_server.tar.gz release/
 (
   cd release
   find . -maxdepth 1 -type f -print0 | sort -z | xargs -0 -r sha256sum > ../checksums.txt
   mv ../checksums.txt .
   sha256sum -c checksums.txt
-  gh api "repos/ZiDuNet/nps/releases/tags/$TAG" --jq '.assets[].name' | LC_ALL=C sort > ../expected
+  gh api "repos/ZiDuNet/nps/releases/tags/$TAG" --jq '.assets[].name' |
+    grep -E '(_(client|server)\.tar\.gz$|^checksums\.txt$)' | LC_ALL=C sort > ../expected
   find . -maxdepth 1 -type f -printf '%f\n' | LC_ALL=C sort > ../actual
   diff -u ../expected ../actual || { echo "::error::Release asset names differ from upstream; review packaging."; exit 1; }
 )

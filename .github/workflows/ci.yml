@@ -45,77 +45,8 @@ jobs:
         run: >-
           go test -race
           ./bridge ./client ./cmd/npc ./cmd/nps
-          ./lib/config ./lib/conn ./lib/file ./lib/fnos ./lib/install ./lib/connectionlog ./lib/jsonlog
+          ./lib/config ./lib/conn ./lib/file ./lib/install ./lib/connectionlog ./lib/jsonlog
           ./server ./server/connection ./server/proxy ./server/tool ./server/usage ./web/...
 
-  packaging:
-    name: Packaging scripts
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Validate shell lifecycle scripts
-        run: |
-          for script in packaging/fnos/cmd/*; do
-            head -n1 "$script" | grep -q '^#!' || continue
-            bash -n "$script"
-          done
-          test -x packaging/fnos/cmd/main
-          test -x packaging/fnos/cmd/install_callback
-      - name: Validate fnOS wizard JSON fixtures
-        run: |
-          python3 - <<'PY'
-          import json, pathlib
-          for name in ("upgrade", "uninstall"):
-              data = json.loads((pathlib.Path("packaging/fnos/wizard") / name).read_text())
-              assert isinstance(data, list) and data, name
-          PY
-
-  gui-frontend:
-    name: GUI frontend
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: cmd/npc/npc-gui/frontend
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: yarn
-          cache-dependency-path: cmd/npc/npc-gui/frontend/yarn.lock
-
-      - name: Enable Yarn
-        run: corepack enable
-
-      - name: Test Web browser regressions
-        working-directory: .
+      - name: Test NPS Web panel
         run: node --test web/tests/*.test.cjs
-
-      - name: Verify release version metadata
-        run: |
-          source_version=$(sed -nE 's/^const VERSION = "([^"]+)"$/\1/p' ../../../../lib/version/version.go)
-          package_version=$(node -p 'require("./package.json").version')
-          wails_version=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("../wails.json", "utf8")).info.productVersion)')
-          plist_versions=$(grep -A1 -E 'CFBundleVersion|CFBundleShortVersionString' ../build/darwin/Info.plist | grep '<string>' | sed -E 's/.*<string>([^<]+)<\/string>.*/\1/')
-          windows_info_versions=$(node -e 'const x=require("../build/windows/info.json"); console.log(x.fixed.file_version); console.log(x.info["0000"].ProductVersion)')
-          windows_manifest_version=$(sed -nE 's/.*<assemblyIdentity .*name="com\.nps\.client".*version="([^"]+)".*/\1/p' ../build/windows/wails.exe.manifest | head -n 1)
-          build_config_version=$(sed -nE 's/^  version: "([^"]+)".*/\1/p' ../build/config.yml)
-          test -n "$source_version"
-          test "$package_version" = "$source_version"
-          test "$wails_version" = "$source_version"
-          test "$(printf '%s\n' "$plist_versions" | sort -u | wc -l | tr -d ' ')" = 1
-          test "$(printf '%s\n' "$plist_versions" | head -n 1)" = "$source_version"
-          test "$(printf '%s\n' "$windows_info_versions" | sort -u | wc -l | tr -d ' ')" = 1
-          test "$(printf '%s\n' "$windows_info_versions" | head -n 1)" = "$source_version"
-          test "$windows_manifest_version" = "$source_version.0"
-          test "$build_config_version" = "$source_version"
-
-      - name: Install dependencies
-        run: yarn install --frozen-lockfile
-
-      - name: Build frontend
-        run: yarn build

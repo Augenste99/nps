@@ -2,6 +2,8 @@
 
 ## 在 GitHub 构建
 
+本 Fork 的正式发布仅包含各平台 NPS / NPC 命令行包、`checksums.txt` 和两种多架构 Docker 镜像。暂不构建桌面 GUI、Android、fnOS、SDK、npsctl、Skill 或配置示例包。NPS 自带的 Web 管理面板不受影响。
+
 先在 [Actions](https://github.com/Augenste99/nps/actions) 启用 Fork 的工作流。推送 `master` 只触发 CI，不直接替换线上程序。
 
 | 目标 | 选择 master 并点击 Run workflow | 结果 |
