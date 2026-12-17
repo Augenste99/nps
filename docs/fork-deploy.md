@@ -17,7 +17,23 @@
 
 **批量部署：** 历史码与普通 Linux 使用原版 Bash 模板，依赖 Fork 的 Releases。两台 RM2100 请新建「路由器（OpenWrt）」类型的部署码。路由器独立模板 `web/controllers/deploy_router.sh` 固定下载 `https://www.52o.xyz/npc/linux_mipsle_client.tar.gz`，用内置 SHA-256 校验压缩包和程序，不依赖 GitHub Release 或网站上的 `install.sh`。请仅通过可信 HTTPS 面板运行部署命令，HTTP 不能保护部署码、下发脚本或配置。
 
-路由器安装使用 `sh`、`curl`、`jsonfilter` 与 `procd`，仅支持 RM2100 原厂 2.0.23 和 OpenWrt 25.12.6。服务名 `npc-rm2100`。可在面板复制卸载命令，卸载不依赖有效部署码，不删除服务端客户端记录。若已领取后发生本地写入或启动错误，请检查面板中是否已创建记录，再决定是否重试。
+### 路由器命令
+
+仅支持 RM2100 原厂 2.0.23 和 OpenWrt 25.12.6，依赖 `sh`、`curl`、`jsonfilter`、`procd`。面板只复制一条命令，结尾为 `| sh -s --`。以下参数直接追加在末尾：
+
+| 参数 | 行为 |
+| --- | --- |
+| 无或 `install` | 领取并启动一个实例。已有同码实例时不重复领取。 |
+| `check` | 验证环境、下载和哈希，不领取。 |
+| `add` | 使用同一码再领取一个客户端，消耗一次额度。不同码直接执行原命令即可。 |
+| `uninstall` | 卸载当前部署码唯一匹配的实例；匹配多个时仅列出 ID。 |
+| `uninstall 27` | 明确指定本机受管 ID 27，不删除其他实例和面板记录。 |
+
+原厂目录 `/data/nps-router/<ID>`，OpenWrt 目录 `/usr/bin/nps-router/<ID>`。每个目录含程序 `npc`、直连启动参数 `run`、私有凭据 `key`、归属标记 `owner`。服务为 `/etc/init.d/npc-<ID>`。同版本可通过硬链接复用程序，升级时按实际路径独立替换。初装保留至少 5 MiB；内存和可用存储限制可运行的实例数。
+
+原命令在路由器码用尽、过期或吊销后仅返回清理模板。独立恢复地址仍为 `/deploy/router-uninstall.sh`，使用 `sh -s -- uninstall`。此前 `npc-rm2100` 服务不会随服务器更新自动迁移；只有旧版时可先追加 `uninstall`，再运行有效的路由器命令。需要换码重新领取时请注意旧记录仍留在后台。若已领取后本机安装失败，应先核对面板记录。脚本只在服务端通过短期回执确认连接后报告已上线，未确认时检查打印出的 Bridge 公网地址和端口映射。
+
+首次安装固定测试包。远程更新使用 NPC 内置的 `Augenste99/nps` GitHub Release 更新器，必须发布更高版本的 `linux_mipsle_client.tar.gz` 和 `checksums.txt`，Docker `edge` 不提供更新包。更新需要 `/tmp` 解包空间和程序分区上的回滚副本、新文件空间。请逐个实例更新，更新期间不要卸载。原厂小分区可能无法容纳升级暂存文件。
 
 ## 新服务器
 

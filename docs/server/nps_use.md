@@ -161,7 +161,8 @@ Docker 持久化、文件权限和归档见 [1.1.44 升级说明](../upgrade-1.1
 普通 Linux 按 `uname -m` 选择 `Augenste99/nps` 最新正式版附件，支持 `NPS_NPC_URL`。
 路由器模板只适用于 RM2100 原厂 2.0.23 和 OpenWrt 25.12.6，使用 `curl`、`tar`、
 `sha256sum`、`jsonfilter` 和 `procd`。它验证固定测试包与二进制摘要，保留 5 MiB，
-领取配置后启用单实例 `npc-rm2100`。在部署码列表中可复制独立卸载命令。
+领取配置后按 `npc-<客户端ID>` 启用独立服务。复制的命令末尾可追加 `add` 新增实例，
+或追加 `uninstall` 卸载唯一匹配的实例，多实例时指定 `uninstall <客户端ID>`。
 详见[路由器测试源及卸载](../fork-deploy.md)。
 
 普通 Linux 模板按 systemd → OpenWrt procd → OpenRC → sysv / nohup 依次降级，

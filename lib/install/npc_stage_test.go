@@ -84,6 +84,37 @@ func TestPrepareNpcUpdatePinnedAndVerified(t *testing.T) {
 	}
 }
 
+func TestInstallBinaryIsolatesLinkedRouterInstances(t *testing.T) {
+	dir := t.TempDir()
+	a, b, update := filepath.Join(dir, "npc-1"), filepath.Join(dir, "npc-2"), filepath.Join(dir, "new")
+	if err := os.WriteFile(a, []byte("original"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(a, b); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(update, []byte("updated"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := InstallBinary(update, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertContent := func(path, want string) {
+		t.Helper()
+		if got, err := os.ReadFile(path); err != nil || string(got) != want {
+			t.Fatalf("%s: got %q, want %q, err=%v", path, got, want, err)
+		}
+	}
+	assertContent(a, "updated")
+	assertContent(b, "original")
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	assertContent(a, "original")
+	assertContent(b, "original")
+}
+
 func TestInstallBinaryTransactionAndLock(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(dir, "npc")

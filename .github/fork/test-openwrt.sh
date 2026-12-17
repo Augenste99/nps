@@ -19,7 +19,7 @@ touch "$root/etc/rc.common"
 # Only use a synthetic filesystem, download fixture and claim response.
 sed -e "s/^  pkgsha=.*/  pkgsha=$digest/;s/^  binsha=.*/  binsha=$binary/" \
     -e "s/19792065/$(wc -c < "$root/npc" | tr -d ' ')/" \
-    -e 's@__CLAIM_URL__@https://test.invalid/claim@g' \
+    -e 's@__CLAIM_URL__@https://test.invalid/deploy/mock/claim@g;s@__DEPLOY_REF__@mock-ref@g' \
     -e 's@/etc/@$root/etc/@g;s@/sbin/@$root/sbin/@g;s@/tmp/@$root/tmp/@g;s@/proc/@$root/proc/@g' \
     -e 's@dir=/usr/bin@dir=$root/usr/bin@;s@dir=/data@dir=$root/data@;s@/usr/share/@$root/usr/share/@g' \
     -e 's@"\$service" \(start\|stop\|enable\|disable\)@mock_service \1@g' \
@@ -32,19 +32,28 @@ fi
 "${shell[@]}" -n "$root/installer"
 cat > "$root/mock" <<'MOCK'
 id() { echo 0; }
-uname() { echo Linux; }
+uname() { if [ "$1" = -r ]; then echo 6.12.112; else echo Linux; fi; }
+sleep() { :; }
+ubus() { echo fixture; }
 df() { echo "overlay 123456 42 $space 1% /"; }
 mock_service() {
   echo "$1" >> "$root/calls"
   [ "$1" != start ] || [ "$failure" != service ]
 }
 curl() {
+  if [ "$1" = --version ]; then echo 'curl mock'; return; fi
+  case "$*" in
+    *https://test.invalid/deploy/router-status)
+      if [ "$failure" = offline ]; then echo pending; else echo online; fi
+      return ;;
+  esac
   while [ "$1" != -o ]; do shift; done
   case "$3" in
     https://www.52o.xyz/npc/linux_mipsle_client.tar.gz)
+      if [ "$failure" = download ]; then echo partial > "$2"; return 1; fi
       cp "$root/package" "$2"
       if [ "$failure" = corrupt ]; then echo bad >> "$2"; fi ;;
-    https://test.invalid/claim)
+    https://test.invalid/deploy/mock/claim)
       echo claim >> "$root/calls"
       [ "$failure" != claim ] || return 1
       echo fixture > "$2" ;;
@@ -52,9 +61,12 @@ curl() {
   esac
 }
 jsonfilter() {
+  if [ "$1" = -e ]; then cat >/dev/null; echo true; return; fi
   case "$4" in
     @.status) echo 1 ;;
-    @.client_id) echo 27 ;;
+    @.client_id) echo "$cid" ;;
+    @.remark) echo 'test-router' ;;
+    @.status_ticket) echo 'mock-status' ;;
     @.server) echo '[2001:db8::1]:8025' ;;
     @.vkey) echo mock1234 ;;
     @.tls) echo true ;;
@@ -63,7 +75,7 @@ jsonfilter() {
 }
 . "$root/installer"
 MOCK
-export space=90000 failure=none
+export space=90000 failure=none cid=27
 run() { "${shell[@]}" "$root/mock" "$@"; }
 for dir in "$root/usr/bin" "$root/data"; do
   if [[ $dir == "$root/data" ]]; then
@@ -71,27 +83,55 @@ for dir in "$root/usr/bin" "$root/data"; do
   fi
   : > "$root/calls"
   run check
+  if failure=download run; then exit 1; fi
   if failure=corrupt run; then exit 1; fi
   if space=1 run; then exit 1; fi
   test ! -s "$root/calls"
   for scenario in claim service; do
     if failure=$scenario run; then exit 1; fi
-    test ! -e "$dir/npc"
-    test ! -e "$dir/npc.rm2100.conf"
-    test ! -e "$root/etc/init.d/npc-rm2100"
+    test ! -e "$dir/nps-router/27"
+    test ! -e "$root/etc/init.d/npc-27"
   done
   : > "$root/calls"
+  run > "$root/report"
+  grep -Fq '[已上线]' "$root/report"
+  first="$dir/nps-router/27"
+  second="$dir/nps-router/28"
+  cmp "$root/npc" "$first/npc"
+  grep -Fq -- '-tls_server_name="edge.example.org"' "$first/run"
+  grep -Fq 'procd_set_param command' "$root/etc/init.d/npc-27"
+  if grep -E 'mock1234|disable_remote_update|-config=' "$root/report" "$first/run" "$root/etc/init.d/npc-27"; then exit 1; fi
   run
-  cmp "$root/npc" "$dir/npc"
-  grep -Fxq 'tls_server_name=edge.example.org' "$dir/npc.rm2100.conf"
-  grep -Fq 'procd_set_param command' "$root/etc/init.d/npc-rm2100"
-  run
+  [[ $(tr -d '\r' < "$root/calls") == $'claim\nenable\nstart' ]]
+  if run uninstall '../27'; then exit 1; fi
+  failure=offline cid=28 space=15000 run add > "$root/report"
+  grep -Fq '[运行中]' "$root/report"
+  if grep -Fq '[已上线]' "$root/report"; then exit 1; fi
+  test "$first/npc" -ef "$second/npc"
+  if run uninstall; then exit 1; fi
+  # Model the Linux updater's atomic rename and persistent lock file.
+  printf 'updated\n' > "$first/new"
+  mv "$first/new" "$first/npc"
+  touch "$first/npc.update-lock" "$first/npc.update-result.json"
+  cmp "$root/npc" "$second/npc"
+  run uninstall 27
+  test ! -e "$first"
+  test ! -e "$root/etc/init.d/npc-27"
+  test -f "$root/etc/init.d/npc-28"
+  cmp "$root/npc" "$second/npc"
   run uninstall
   run uninstall
-  [[ $(tr -d '\r' < "$root/calls") == $'claim\nenable\nstart\ndisable\nstop' ]]
-  test ! -e "$dir/npc"
-  test ! -e "$dir/npc.rm2100-owner"
+  [[ $(tr -d '\r' < "$root/calls") == $'claim\nenable\nstart\nclaim\nenable\nstart\ndisable\nstop\ndisable\nstop' ]]
+  test ! -e "$dir/nps-router"
+  test ! -e "$root/etc/init.d/npc-28"
+  cp "$root/npc" "$dir/npc"
+  cp "$root/npc" "$root/etc/init.d/npc-rm2100"
+  echo 'server_addr=example.invalid:9024' > "$dir/npc.rm2100.conf"
+  printf '%s %s %s\n' "$binary" "$binary" modified > "$dir/npc.rm2100-owner"
+  run uninstall
   test ! -e "$dir/npc.rm2100.conf"
   test ! -e "$root/etc/init.d/npc-rm2100"
+  test ! -e "$dir/npc"
+  test -z "$(find "$root/tmp" -name 'rm2100-online.*' -print)"
 done
 echo "OpenWrt simulation passed"

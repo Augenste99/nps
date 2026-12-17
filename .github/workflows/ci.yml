@@ -24,6 +24,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Simulate RM2100 deployment with BusyBox
+        run: |
+          if ! command -v busybox >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y busybox
+          fi
+          bash .github/fork/test-openwrt.sh
+
       - name: Set up Go
         uses: actions/setup-go@v5
         with:

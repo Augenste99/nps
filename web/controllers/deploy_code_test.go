@@ -43,7 +43,7 @@ func TestRenderDeployScriptReplacesPlaceholders(t *testing.T) {
 }
 
 func TestDeployCommandsByDevice(t *testing.T) {
-	for device, shell := range map[string]string{"": "sudo bash", file.DeployLinux: "sudo bash", file.DeployRouter: "sh"} {
+	for device, shell := range map[string]string{"": "sudo bash", file.DeployLinux: "sudo bash", file.DeployRouter: "sh -s --"} {
 		cmd := deployCommandFor("https://example.org", "npsd_test", device)
 		if cmd != "curl -fsSL https://example.org/deploy/npsd_test.sh | "+shell {
 			t.Fatalf("unexpected command for %q: %s", device, cmd)
@@ -84,10 +84,34 @@ func TestDeployRouterRecoveryWithoutCode(t *testing.T) {
 	if _, err := db.ConsumeDeployCode(code.Id, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	get(plain, 410)
+	if exhausted := get(plain, 200); !strings.Contains(exhausted, `claim_url=""`) || strings.Contains(exhausted, plain) {
+		t.Fatal("exhausted router code must only allow cleanup")
+	}
 	recovery := get("router-uninstall", 200)
 	if !strings.Contains(recovery, `claim_url=""`) || strings.Contains(recovery, plain) {
 		t.Fatal("uninstall must not carry a deploy credential")
+	}
+}
+
+func TestDeployRouterStatusTicket(t *testing.T) {
+	defer setDeployTestConfig(t)()
+	now := time.Now().Unix()
+	ticket := routerStatusTicket(98765, now+120)
+	for _, tc := range []struct {
+		token  string
+		status int
+	}{
+		{ticket, 200}, {"", 404}, {ticket + "x", 404},
+		{strings.Replace(ticket, "98765.", "98766.", 1), 404},
+		{routerStatusTicket(98765, now-1), 404},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/deploy/router-status", strings.NewReader("ticket="+tc.token))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		NewDeployHandler().ServeHTTP(w, req)
+		if w.Code != tc.status || (tc.status == 200 && w.Body.String() != "pending") {
+			t.Fatalf("unexpected status %d: %q", w.Code, w.Body.String())
+		}
 	}
 }
 

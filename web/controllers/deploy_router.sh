@@ -5,20 +5,33 @@ main() {
   umask 077
   export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
   claim_url="__CLAIM_URL__"
+  ref="__DEPLOY_REF__"
+  release=1.1.61
+  build_go=1.26.10
+  bytes=19792065
+  packed=6547728
   package=https://www.52o.xyz/npc/linux_mipsle_client.tar.gz
   pkgsha=59d3f181351d1a7918cdab8c858291910553d0f64a22631f768c2107e136fb8c
   binsha=0ccf9e596b787ddce8a586b0ad63f54794ad5e5e73b6a4eaed155492cb0dc7c3
   fail() { printf '[错误] %s\n' "$*" >&2; exit 1; }
   hash() { sha256sum "$1" | awk 'NR==1 {print $1}'; }
+  mib() { awk -v n="$1" 'BEGIN {printf "%.2f MiB", n/1024}'; }
+  valid_id() { case "$1" in ''|0*|*[!0-9]*) return 1 ;; esac; [ "${#1}" -le 10 ]; }
+  exists() { [ -e "$1" ] || [ -L "$1" ]; }
+  regular() { [ -f "$1" ] && [ ! -L "$1" ]; }
   space() {
     avail=$(df -k "$1" | awk 'END {print $(NF-2)}')
     case "$avail" in ''|*[!0-9]*) fail "无法读取 $1 可用空间" ;; esac
-    [ "$avail" -ge "$2" ] || fail "$1 可用 $avail KiB，需要 $2 KiB"
+    echo "  $1 可用 $(mib "$avail")，最低要求 $(mib "$2")"
+    [ "$avail" -ge "$2" ] || fail "$1 空间不足"
   }
   mode=${1:-install}
-  case "$mode" in check|install|uninstall) ;; *) fail '用法：sh -s -- [check|install|uninstall]' ;; esac
+  requested=${2:-}
+  case "$mode" in check|install|add|uninstall) ;; *) fail '用法：sh -s -- [check|install|add|uninstall [ID]]' ;; esac
   [ "$mode" = uninstall ] || [ -n "$claim_url" ] || fail '此地址仅用于卸载'
-  [ "$#" -le 1 ] || fail '参数过多'
+  if [ "$#" -gt 1 ]; then
+    [ "$mode" = uninstall ] && [ "$#" = 2 ] && valid_id "$requested" || fail '卸载时请指定数字客户端 ID'
+  fi
   [ "$(id -u)" = 0 ] || fail '请使用 root'
   [ "$(uname -s)" = Linux ] || fail '仅支持 Linux'
   for tool in awk grep sha256sum rm rmdir cat mkdir; do
@@ -31,10 +44,12 @@ main() {
     grep -Fq "option ROM '2.0.23'" "$rom" || fail '仅适配原厂 2.0.23'
     dir=/data
     mp=/data
+    firmware='小米原厂 2.0.23'
   elif grep -Fxq 'xiaomi,redmi-router-ac2100' /tmp/sysinfo/board_name &&
        grep -Fxq "DISTRIB_RELEASE='25.12.6'" /etc/openwrt_release; then
     dir=/usr/bin
     mp=/
+    firmware='OpenWrt 25.12.6'
   else
     fail '仅适配 RM2100 原厂 2.0.23 和 OpenWrt 25.12.6'
   fi
@@ -42,19 +57,25 @@ main() {
   awk -v m="$mp" '$2 == m { ok = ($3 == "ubifs" || $3 == "overlay") &&
     $4 ~ /(^|,)rw(,|$)/ && $4 !~ /(^|,)noexec(,|$)/ } END { exit !ok }' /proc/mounts ||
     fail '目标分区未正常挂载或不可执行'
-  target=$dir/npc
-  owner=$target.rm2100-owner
-  config=$dir/npc.rm2100.conf
-  service=/etc/init.d/npc-rm2100
+  home=$dir/nps-router
+  [ ! -L "$home" ] || fail '安装目录是符号链接'
+  name=$(cat /proc/sys/kernel/hostname 2>/dev/null || echo RM2100)
+  echo "[1/6] Redmi RM2100 | $firmware | 主机 $name"
+  echo "  Linux $(uname -r) | MT7621 / mipsel_24kc / softfloat | PID 1: $(cat /proc/1/comm 2>/dev/null || echo unknown)"
+  echo "  $(tr --help 2>&1 | head -n 1) | $(curl --version 2>/dev/null | awk 'NR==1 {print $1,$2}')"
+  if [ "$mode" != uninstall ] && [ "${claim_url#http://}" != "$claim_url" ]; then
+    echo '[警告] 当前面板为 HTTP，脚本和领取的配置未加密。请仅在可信测试网络使用。'
+  fi
+  awk '/^MemTotal:/ {printf "  总内存 %.1f MiB\n",$2/1024}' /proc/meminfo 2>/dev/null || :
+  echo "  程序目录 $home/<ID>/npc | 服务 /etc/init.d/npc-<ID>"
+  echo '  直连模式，无 npc.conf；每个实例的凭据单独保存。'
   lock=/tmp/npc-rm2100.lock
-  echo "[信息] NPC 1.1.61 / MIPSLE，目标 $target"
   work=
   stage=
   committed=0
   created_service=0
-  created_config=0
-  created_binary=0
-  created_owner=0
+  created_instance=0
+  created_home=0
   cleanup() {
     set +e
     if [ "$committed" = 0 ]; then
@@ -63,16 +84,18 @@ main() {
         "$service" disable >/dev/null 2>&1
         rm -f "$service"
       fi
-      [ "$created_config" = 0 ] || rm -f "$config"
-      [ "$created_binary" = 0 ] || rm -f "$target"
-      [ "$created_owner" = 0 ] || rm -f "$owner"
+      if [ "$created_instance" = 1 ]; then
+        rm -f "$instance/npc" "$instance/owner" "$instance/key" "$instance/run"
+        rmdir "$instance"
+      fi
+      [ "$created_home" = 0 ] || rmdir "$home"
     fi
     if [ -n "$stage" ]; then
-      rm -f "$stage/npc" "$stage/owner" "$stage/config"
+      rm -f "$stage/npc"
       rmdir "$stage"
     fi
     if [ -n "$work" ]; then
-      rm -f "$work/package" "$work/response" "$work/service"
+      rm -f "$work/package" "$work/response" "$work/service" "$work/stats"
       rmdir "$work"
     fi
     rmdir "$lock"
@@ -80,61 +103,117 @@ main() {
   mkdir "$lock" || fail '另一个安装或卸载任务正在执行'
   trap cleanup EXIT
   trap 'exit 1' HUP INT TERM
-  for path in "$target" "$owner" "$config" "$service"; do
-    [ ! -L "$path" ] || fail "拒绝操作符号链接 $path"
-  done
-  if [ -e "$target" ] || [ -e "$owner" ] || [ -e "$config" ] || [ -e "$service" ]; then
-    [ -f "$owner" ] && [ -f "$target" ] && [ -f "$service" ] && [ -f "$config" ] ||
-      fail '已有文件不属于完整的本次安装，已保留'
-    [ "$(cat "$owner")" = "$binsha $(hash "$service") $(hash "$config")" ] &&
-      [ "$(hash "$target")" = "$binsha" ] || fail '文件已修改或归属不明，未覆盖或删除'
-    if [ "$mode" = uninstall ]; then
-      "$service" disable || fail '取消开机启动失败，保留文件'
-      "$service" stop || fail '停止服务失败，保留文件'
-      rm -f "$service" "$config" "$target" "$owner"
-      echo '[完成] 已卸载本机 NPC 服务和程序，面板客户端记录保留'
-    else
-      echo '[信息] 已安装，未重复领取配置'
+  paths() {
+    instance=$home/$1
+    target=$instance/npc
+    service=/etc/init.d/npc-$1
+  }
+  # Match by deployment fingerprint, not by remark or process name.
+  ids=
+  matches=
+  shared=
+  for folder in "$home"/*; do
+    id=${folder##*/}
+    valid_id "$id" || continue
+    [ -d "$folder" ] && [ ! -L "$folder" ] && regular "$folder/owner" || continue
+    read -r signature origin service_hash run_hash < "$folder/owner" || continue
+    [ "$signature" = "nps-router-v2:$id" ] || continue
+    ids="$ids $id"
+    if [ "$ref" = "$origin" ] || [ -z "$ref" ]; then matches="$matches $id"; fi
+    if [ -z "$shared" ] && regular "$folder/npc" && [ "$(hash "$folder/npc")" = "$binsha" ]; then
+      shared=$folder/npc
     fi
+  done
+  if [ "$mode" = uninstall ]; then
+    if [ -z "$requested" ]; then
+      set -- $matches
+      if [ "$#" -gt 1 ]; then fail "匹配多个实例：$matches，请追加 uninstall 客户端ID"; fi
+      requested=${1:-}
+    fi
+    if [ -z "$requested" ]; then
+      # Compatibility with the previous single-instance template.
+      service=/etc/init.d/npc-rm2100
+      old=$dir/npc
+      marker=$old.rm2100-owner
+      conf=$old.rm2100.conf
+      if ! exists "$marker"; then echo "[信息] 无匹配实例；已安装 ID：${ids:-无}"; exit 0; fi
+      [ -z "$ids" ] || fail "另有旧版，请先指定要卸载的 ID：$ids"
+      for f in "$old" "$marker" "$conf" "$service"; do regular "$f" || fail '旧版文件不完整，已保留'; done
+      read -r old_bin old_service old_conf < "$marker"
+      [ "$old_bin" = "$(hash "$old")" ] && [ "$old_service" = "$(hash "$service")" ] ||
+        fail '旧版程序或服务已被修改，已保留'
+      "$service" disable && "$service" stop || fail '旧版服务停止失败'
+      rm -f "$old" "$marker" "$conf" "$service"
+      echo '[完成] 旧版 npc-rm2100 已卸载'
+      exit 0
+    fi
+    case " $ids " in *" $requested "*) ;; *) fail "未找到受管实例 $requested，已安装：${ids:-无}" ;; esac
+    paths "$requested"
+    read -r signature origin service_hash run_hash < "$instance/owner"
+    for f in "$service" "$instance/run" "$instance/key" "$target"; do regular "$f" || fail "文件异常，保留 $f"; done
+    [ "$service_hash" = "$(hash "$service")" ] && [ "$run_hash" = "$(hash "$instance/run")" ] ||
+      fail '启动脚本已修改，无法确认归属'
+    "$service" disable && "$service" stop || fail '停止服务失败，已保留文件'
+    rm -f "$service" "$instance/key" "$instance/run" "$target" "$target.update-lock" "$target.update-result.json" "$instance/owner"
+    rmdir "$instance" || echo "[警告] 保留未知文件：$instance"
+    rmdir "$home" 2>/dev/null || :
+    echo "[完成] 仅卸载 npc-$requested，面板记录保留"
     exit 0
   fi
-  if [ "$mode" = uninstall ]; then
-    echo '[信息] 未发现本脚本安装的 NPC'
+  if [ "$mode" = install ] && [ -n "$matches" ]; then
+    echo "[信息] 此码已安装客户端：$matches。未重复领取；追加 add 可新增实例。"
     exit 0
+  fi
+  if exists "$dir/npc.rm2100-owner"; then
+    echo '[提示] 检测到旧版 npc-rm2100，新安装不会覆盖旧服务。'
+    if regular "$dir/npc" && [ "$(hash "$dir/npc")" = "$binsha" ]; then shared=$dir/npc; fi
   fi
   for tool in curl tar wc mktemp df chmod ln jsonfilter; do
     command -v "$tool" >/dev/null 2>&1 || fail "缺少 $tool"
   done
   [ -x /sbin/procd ] && [ -f /etc/rc.common ] && [ -w /etc/init.d ] && [ -w /etc/rc.d ] ||
     fail 'procd 服务目录不可用'
-  for entry in /etc/rc.d/[SK][0-9][0-9]npc-rm2100; do
-    [ ! -e "$entry" ] && [ ! -L "$entry" ] || fail '已有同名启动项'
-  done
-  space "$dir" 24449
-  space /tmp 9216
+  echo "[2/6] 空间检查 | 程序 $(mib "$((bytes/1024))") | 分区 $mp 可写 | 保留 5 MiB | 已安装 ID：${ids:-无}"
+  required=$(((bytes+1023)/1024+5120))
+  [ -z "$shared" ] || required=5376
+  space "$dir" "$required"
+  space /tmp "$(((packed+1023)/1024+2048))"
   work=$(mktemp -d /tmp/rm2100-online.XXXXXX) || fail '临时目录创建失败'
-  echo '[信息] 下载并验证 MIPSLE 安装包'
-  curl --proto '=https' --proto-redir '=https' -fsSL --connect-timeout 12 \
-    --max-time 180 --max-filesize 6547728 -o "$work/package" "$package" || fail '下载失败'
-  [ "$(hash "$work/package")" = "$pkgsha" ] || fail '压缩包 SHA-256 不匹配'
-  if [ "$mode" = check ]; then
-    payload=$(tar -xzOf "$work/package" npc | sha256sum | awk '{print $1}')
-    [ "$payload" = "$binsha" ] || fail '程序 SHA-256 不匹配'
-    echo '[通过] 下载、空间和程序校验通过，未安装'
-    exit 0
+  echo "[3/6] NPC $release | Go $build_go | $(mib "$((packed/1024))") | $package"
+  if [ -z "$shared" ] || [ "$mode" = check ]; then
+    progress=-s
+    if [ -t 2 ]; then progress=--progress-bar; fi
+    curl --proto '=https' --proto-redir '=https' -fSL "$progress" --retry 2 --connect-timeout 12 \
+      --max-time 180 --max-filesize "$packed" -w '%{size_download} %{speed_download} %{time_total}\n' \
+      -o "$work/package" "$package" > "$work/stats" || fail '下载失败'
+    awk '{printf "  %.2f MiB | %.2f MiB/s | %.1f 秒\n",$1/1048576,$2/1048576,$3}' "$work/stats"
+    [ "$(hash "$work/package")" = "$pkgsha" ] || fail '压缩包 SHA-256 不匹配'
+    echo '  压缩包 SHA-256 通过'
+    if [ "$mode" = check ]; then
+      payload=$(tar -xzOf "$work/package" npc | sha256sum | awk '{print $1}')
+      [ "$payload" = "$binsha" ] || fail '程序 SHA-256 不匹配'
+      echo '[通过] 下载、空间和程序校验通过，未安装'
+      exit 0
+    fi
+  else
+    echo "  复用已验证的同版本程序 $shared，升级按实例独立替换"
   fi
-  stage=$(mktemp -d "$dir/.rm2100-npc.XXXXXX") || fail '无法创建安装目录'
-  tar -xzOf "$work/package" npc > "$stage/npc" || fail '解压失败'
-  [ "$(wc -c < "$stage/npc")" -eq 19792065 ] &&
+  if ! exists "$home"; then mkdir "$home"; created_home=1; fi
+  stage=$(mktemp -d "$home/.stage.XXXXXX") || fail '无法创建安装目录'
+  if [ -n "$shared" ]; then
+    ln "$shared" "$stage/npc" || fail '当前分区不能复用程序'
+  else
+    tar -xzOf "$work/package" npc > "$stage/npc" || fail '解压失败'
+    chmod 0755 "$stage/npc"
+  fi
+  [ "$(wc -c < "$stage/npc")" -eq "$bytes" ] &&
     [ "$(hash "$stage/npc")" = "$binsha" ] || fail '二进制校验失败'
-  chmod 0755 "$stage/npc"
+  echo '[4/6] 程序 SHA-256 通过，验证版本'
   version=$("$stage/npc" -version) || fail '程序运行失败'
-  printf '%s\n' "$version" | grep -Fx 'Version: 1.1.61' || fail '程序版本不匹配'
+  printf '%s\n' "$version" | grep -Fx "Version: $release" || fail '程序版本不匹配'
+  printf '%s\n' "$version" | grep '^Core version:' || :
   space "$dir" 5120
-  ln "$stage/npc" "$target" || fail '无法安装，未覆盖现有文件'
-  created_binary=1
-  name=$(cat /proc/sys/kernel/hostname 2>/dev/null || echo RM2100)
-  echo '[信息] 向 NPS 领取配置并注册 npc-rm2100 服务'
+  echo '[5/6] 向 NPS 领取客户端配置'
   # Claim is not idempotent. Do not retry or follow redirects.
   curl -gfsS --connect-timeout 10 --max-time 30 --max-filesize 16384 \
     --data-urlencode "hostname=$name" --data 'os=linux&arch=mipsle' \
@@ -147,17 +226,33 @@ main() {
   tls=$(field tls)
   sni=$(field tls_server_name)
   pin=$(field tls_fingerprint)
-  case "$client" in ''|*[!0-9]*) fail '客户端编号无效' ;; esac
+  ticket=$(field status_ticket)
+  valid_id "$client" || fail '客户端编号无效'
   case "$address" in *:*) ;; *) fail 'Bridge 地址无效' ;; esac
   case "$address$pin$sni" in *[!a-zA-Z0-9._:%\[\]-]*) fail '连接参数无效' ;; esac
   case "$key" in ''|*[!a-zA-Z0-9_-]*) fail '客户端密钥格式无效' ;; esac
   case "$tls" in true|false) ;; *) fail 'TLS 配置无效' ;; esac
-  {
-    printf '[common]\nserver_addr=%s\nconn_type=tcp\nvkey=%s\nauto_reconnection=true\ndisable_remote_update=true\n' "$address" "$key"
-    printf 'tls_enable=%s\ntls_server_name=%s\ntls_fingerprint=%s\n' "$tls" "$sni" "$pin"
-  } > "$stage/config"
-  ln "$stage/config" "$config" || fail '无法写入配置'
-  created_config=1
+  paths "$client"
+  echo "  客户端 ID $client | TCP $address | TLS=$tls | 密钥已隐藏"
+  printf '  备注：%s\n' "$(field remark | tr -d '\000-\037\177')"
+  echo "  程序 $target | 服务 $service | 直连参数 $instance/run | 凭据 $instance/key"
+  if command -v logread >/dev/null 2>&1; then echo '  日志：系统 logread'; else echo '  日志：procd 标准输出，本机无 logread，未写入闪存'; fi
+  for entry in "$service" /etc/rc.d/[SK][0-9][0-9]npc-"$client"; do
+    ! exists "$entry" || fail "同名服务已存在，请核对面板 ID $client"
+  done
+  mkdir "$instance" || fail "实例目录已存在，未覆盖，请核对面板 ID $client"
+  created_instance=1
+  ln "$stage/npc" "$target"
+  printf '%s\n' "$key" > "$instance/key"
+  # The CLI reads NPC_SERVER_VKEY itself. Do not put the key in argv or ubus.
+  cat > "$instance/run" <<EOF
+#!/bin/sh
+set -eu
+IFS= read -r NPC_SERVER_VKEY < "$instance/key"
+export NPC_SERVER_VKEY
+exec "$target" -server="$address" -type=tcp -service_name=npc-$client -tls_enable=$tls -tls_server_name="$sni" -tls_fingerprint="$pin" -log=stdout -log_level=3
+EOF
+  chmod 0700 "$instance/run"
   cat > "$work/service" <<EOF
 #!/bin/sh /etc/rc.common
 USE_PROCD=1
@@ -165,21 +260,33 @@ START=90
 STOP=10
 start_service() {
   procd_open_instance
-  procd_set_param command "$target" -config="$config" -log=stdout -log_level=3
+  procd_set_param command "$instance/run"
   procd_set_param respawn
   procd_set_param stdout 1
   procd_set_param stderr 1
   procd_close_instance
 }
 EOF
-  (set -C; cat "$work/service" > "$service") || fail '服务文件已存在或不可写'
+  (set -C; : > "$service") || fail '服务文件已存在或不可写'
   created_service=1
+  cat "$work/service" > "$service"
   chmod 0700 "$service"
-  printf '%s %s %s\n' "$binsha" "$(hash "$service")" "$(hash "$config")" > "$stage/owner"
-  ln "$stage/owner" "$owner" || fail '无法创建安装标记'
-  created_owner=1
+  printf 'nps-router-v2:%s %s %s %s\n' "$client" "$ref" "$(hash "$service")" "$(hash "$instance/run")" > "$instance/owner"
+  echo "[6/6] 注册并启动 npc-$client | 允许面板远程更新"
   "$service" enable && "$service" start || fail '服务注册失败，已请求回滚，请检查面板客户端记录'
   committed=1
-  echo "[完成] 客户端 ID $client，已请求启动 npc-rm2100，请在 NPS 面板确认在线状态"
+  echo "[已安装] npc-$client | 卸载：在原命令末尾追加 uninstall $client"
+  for delay in 1 2 3 4 5; do
+    sleep "$delay"
+    if [ -n "$ticket" ] && [ "$(curl -gfsS --connect-timeout 2 --max-time 3 --data-urlencode "ticket=$ticket" "${claim_url%/*/*}/router-status" 2>/dev/null || :)" = online ]; then
+      echo "[已上线] NPS 已确认客户端 $client 的主连接和数据通道"
+      exit 0
+    fi
+  done
+  if ubus call service list 2>/dev/null | jsonfilter -e "@['npc-$client'].instances.*.running" | grep -qx true; then
+    echo "[运行中] 服务已启动，NPS 尚未确认上线。请核对 TCP 对外地址 $address 和端口映射"
+  else
+    echo "[警告] 未确认进程运行或上线，请检查 $service 和 Bridge $address"
+  fi
 }
 main "$@"

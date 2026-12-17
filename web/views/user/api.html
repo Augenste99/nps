@@ -899,14 +899,7 @@ $(function () {
                 .append($('<i class="fa fa-ban" aria-hidden="true"></i>'))
                 .append($('<span></span>').text(row.revoked ? localized('已吊销', 'Revoked') : localized('吊销', 'Revoke')));
             if (row.command) command.attr('data-deploy-copy', row.command);
-            var actions = $('<div class="d-flex flex-column gap-1"></div>').append(copy);
-            if (row.uninstall_command) {
-                actions.append($('<button type="button" class="btn btn-outline"></button>')
-                    .attr('data-deploy-copy', row.uninstall_command)
-                    .append($('<i class="fa fa-copy" aria-hidden="true"></i>'))
-                    .append($('<span></span>').text(localized('复制卸载命令', 'Copy uninstall'))));
-            }
-            item.append(identity, command, actions, revoke);
+            item.append(identity, command, copy, revoke);
             list.append(item);
         });
     }

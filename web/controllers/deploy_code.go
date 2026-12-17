@@ -36,22 +36,21 @@ const (
 // -----------------------------------------------------------------------------
 
 type deployCodeRow struct {
-	DeviceType       string `json:"device_type"`
-	UninstallCommand string `json:"uninstall_command,omitempty"`
-	Id               int    `json:"id"`
-	Remark           string `json:"remark"`
-	Code             string `json:"code,omitempty"`
-	ExpiresAt        string `json:"expires_at,omitempty"`
-	MaxUses          int    `json:"max_uses"`
-	UsedCount        int    `json:"used_count"`
-	Revoked          bool   `json:"revoked"`
-	Active           bool   `json:"active"`
-	Status           string `json:"status"`
-	StatusKey        string `json:"status_key"`
-	CreatedAt        string `json:"created_at"`
-	LastUsed         string `json:"last_used_at,omitempty"`
-	Command          string `json:"command,omitempty"`
-	ScriptURL        string `json:"script_url,omitempty"`
+	DeviceType string `json:"device_type"`
+	Id         int    `json:"id"`
+	Remark     string `json:"remark"`
+	Code       string `json:"code,omitempty"`
+	ExpiresAt  string `json:"expires_at,omitempty"`
+	MaxUses    int    `json:"max_uses"`
+	UsedCount  int    `json:"used_count"`
+	Revoked    bool   `json:"revoked"`
+	Active     bool   `json:"active"`
+	Status     string `json:"status"`
+	StatusKey  string `json:"status_key"`
+	CreatedAt  string `json:"created_at"`
+	LastUsed   string `json:"last_used_at,omitempty"`
+	Command    string `json:"command,omitempty"`
+	ScriptURL  string `json:"script_url,omitempty"`
 }
 
 func deployCodeEnabled() bool {
@@ -166,7 +165,7 @@ func sanitizeDeployHost(raw string) (string, error) {
 func deployCommandFor(base, code, device string) string {
 	shell := "sudo bash"
 	if device == file.DeployRouter {
-		shell = "sh"
+		shell = "sh -s --"
 	}
 	return fmt.Sprintf("curl -fsSL %s/deploy/%s.sh | %s", base, code, shell)
 }
@@ -238,9 +237,6 @@ func (s *UserController) DeployCodeList() {
 		}
 		ciphertext := code.CodeCiphertext
 		code.RUnlock()
-		if row.DeviceType == file.DeployRouter {
-			row.UninstallCommand = "curl -fsSL " + base + "/deploy/router-uninstall.sh | sh -s -- uninstall"
-		}
 		if plain, err := decryptDeployCode(ciphertext); err == nil {
 			row.Code = plain
 			row.ScriptURL = base + "/deploy/" + plain + ".sh"
@@ -440,6 +436,8 @@ func (h *deployHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case rest == "router-status" && r.Method == http.MethodPost:
+		serveRouterStatus(w, r)
 	case strings.HasSuffix(rest, ".sh") && (r.Method == http.MethodGet || r.Method == http.MethodHead):
 		h.serveScript(w, r, strings.TrimSuffix(rest, ".sh"))
 	case strings.HasSuffix(rest, "/claim") && r.Method == http.MethodPost:
@@ -484,6 +482,12 @@ func (h *deployHandler) serveScript(w http.ResponseWriter, r *http.Request, code
 		return
 	}
 	if active, reason := file.DeployCodeStatus(deployCode, time.Now()); !active {
+		if deployCode.DeviceType == file.DeployRouter {
+			w.Header().Set("Content-Type", "text/x-shellscript; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-store")
+			_, _ = io.WriteString(w, renderRouterScript("", code))
+			return
+		}
 		http.Error(w, reason, http.StatusGone)
 		return
 	}
@@ -528,6 +532,7 @@ type deployClaimResponse struct {
 	TLSServerName  string `json:"tls_server_name,omitempty"`
 	TLSFingerprint string `json:"tls_fingerprint,omitempty"`
 	DownloadBase   string `json:"download_base"`
+	StatusTicket   string `json:"status_ticket,omitempty"`
 }
 
 func (h *deployHandler) serveClaim(w http.ResponseWriter, r *http.Request, code string) {
@@ -603,7 +608,12 @@ func (h *deployHandler) serveClaim(w http.ResponseWriter, r *http.Request, code 
 	if endpoint.TLS && crypt.IsCertSelfSigned() {
 		fingerprint = crypt.GetCertFingerprint()
 	}
+	var ticket string
+	if deployCode.DeviceType == file.DeployRouter {
+		ticket = routerStatusTicket(client.Id, time.Now().Add(2*time.Minute).Unix())
+	}
 	writeJSON(http.StatusOK, deployClaimResponse{
+		StatusTicket:   ticket,
 		Status:         1,
 		Server:         endpoint.Address,
 		VKey:           client.VerifyKey,
