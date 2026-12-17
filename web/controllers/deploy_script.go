@@ -68,8 +68,8 @@ case "$MACHINE" in
   *) fail "不支持的 CPU 架构：$MACHINE，请手动下载对应平台的 NPC" ;;
 esac
 
-OS_NAME="$(uname -s 2>/dev/null | tr '[:upper:]' '[:lower:]')"
-[ "$OS_NAME" = "linux" ] || fail "本脚本仅支持 Linux；$OS_NAME 请手动安装 NPC"
+[ "$(uname -s)" = Linux ] || fail "本脚本仅支持 Linux"
+OS_NAME=linux
 ASSET="linux_${ARCH}_client.tar.gz"
 info "主机 $HOSTNAME_VALUE，架构 $MACHINE（$ASSET）"
 
@@ -84,11 +84,18 @@ download() {
     wget -O "$2" "$1"
   fi
 }
-BASE="https://github.com/$REPO/releases/download/v__VERSION__"
-download "$BASE/checksums.txt" "$TMP_DIR/checksums.txt" || fail "下载校验清单失败，请检查网络与 CA 证书"
-EXPECTED="$(awk -v f="$ASSET" '$2 == f || $2 == "./" f {print $1}' "$TMP_DIR/checksums.txt")"
-[ "${#EXPECTED}" = 64 ] || fail "校验清单中未找到唯一的 $ASSET"
-download "${NPS_NPC_URL:-$BASE/$ASSET}" "$TMP_DIR/npc.tar.gz" || fail "下载 NPC 失败"
+if [ "$OPENWRT" = 1 ] && [ "$ARCH" = mipsle ]; then
+  # Temporary RM2100 test build: pin both the URL and the verified archive.
+  NPC_URL="https://www.52o.xyz/npc/linux_mipsle_client.tar.gz"
+  EXPECTED="59d3f181351d1a7918cdab8c858291910553d0f64a22631f768c2107e136fb8c"
+else
+  BASE="https://github.com/$REPO/releases/download/v__VERSION__"
+  download "$BASE/checksums.txt" "$TMP_DIR/checksums.txt" || fail "下载校验清单失败，请检查网络与 CA 证书"
+  EXPECTED="$(awk -v f="$ASSET" '$2 == f || $2 == "./" f {print $1}' "$TMP_DIR/checksums.txt")"
+  [ "${#EXPECTED}" = 64 ] || fail "校验清单中未找到唯一的 $ASSET"
+  NPC_URL="${NPS_NPC_URL:-$BASE/$ASSET}"
+fi
+download "$NPC_URL" "$TMP_DIR/npc.tar.gz" || fail "下载 NPC 失败"
 ACTUAL="$(sha256sum "$TMP_DIR/npc.tar.gz")" || fail "无法计算 SHA-256"
 [ "${ACTUAL%% *}" = "$EXPECTED" ] || fail "NPC 校验失败，已停止安装"
 tar -xzf "$TMP_DIR/npc.tar.gz" -C "$TMP_DIR" npc || fail "解压 NPC 失败"

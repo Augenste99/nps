@@ -13,9 +13,9 @@
 
 正式发布使用 GitHub 自带令牌，需要仓库允许写入内容和 Packages。若分支或标签受保护，先确认发布流程符合规则。不要推送上游的标签。若同一版本已正式发布，完整工作流会跳过。上游合并冲突会停止，不会自动覆盖本地改动。
 
-需要定时同步时，在 Settings → Secrets and variables → Actions → Variables 创建 `FORK_AUTO_RELEASE=true`，确认计划任务已启用。每 6 小时检查一次上游最新正式版，不追踪每次提交。删除变量可暂停。上游工作流和 `.github/fork` 不自动合入，需人工复核。首次发布后检查两个包的可见性，未登录拉取需要公开包。
+仅在手动运行 `Fork sync and release` 时检查上游正式版，不定时同步。上游工作流和 `.github/fork` 不自动合入，需人工复核。首次发布后检查两个包的可见性，未登录拉取需要公开包。
 
-**批量部署依赖正式版附件。** 例如服务端版本为 `1.1.61` 时，[对应 Release](https://github.com/Augenste99/nps/releases/tag/v1.1.61) 需包含 `checksums.txt` 和目标架构的 `linux_*_client.tar.gz`。只发布 `edge` 不能生成这些附件。原版程序不会自动改用 Fork，请先替换服务端和需要切换更新源的客户端。
+**临时测试源：** OpenWrt 的 MIPSLE 客户端固定下载 `https://www.52o.xyz/npc/linux_mipsle_client.tar.gz`，按脚本内固定的 SHA-256 验证 1.1.61 测试包。测试结束后移除 `deploy_script.go` 中的测试源分支并恢复对应测试。其他平台仍依赖 Fork 正式版附件及 `checksums.txt`，只发布 `edge` 不能生成这些附件。
 
 ## 新服务器
 
