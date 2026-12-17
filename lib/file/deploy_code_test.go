@@ -1,9 +1,30 @@
 package file
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 )
+
+func TestDeployDevicePersistence(t *testing.T) {
+	db := newDeployCodeTestDb(t)
+	if err := db.NewDeployCode(&DeployCode{DeviceType: "unsupported", CodeHash: "invalid"}); err == nil {
+		t.Fatal("accepted invalid device type")
+	}
+	rows := map[int]json.RawMessage{
+		1: json.RawMessage(`{"CodeHash":"old"}`),
+		2: json.RawMessage(`{"CodeHash":"new","DeviceType":"router"}`),
+	}
+	if err := loadDeployCodesFromEntities(db.JsonDb, rows); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[int]string{1: DeployLinux, 2: DeployRouter} {
+		got, err := db.GetDeployCode(id)
+		if err != nil || got.DeviceType != want {
+			t.Fatalf("device %d not restored as %s: %v", id, want, err)
+		}
+	}
+}
 
 func newDeployCodeTestDb(t *testing.T) *DbUtils {
 	t.Helper()

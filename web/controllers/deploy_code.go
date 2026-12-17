@@ -36,20 +36,22 @@ const (
 // -----------------------------------------------------------------------------
 
 type deployCodeRow struct {
-	Id        int    `json:"id"`
-	Remark    string `json:"remark"`
-	Code      string `json:"code,omitempty"`
-	ExpiresAt string `json:"expires_at,omitempty"`
-	MaxUses   int    `json:"max_uses"`
-	UsedCount int    `json:"used_count"`
-	Revoked   bool   `json:"revoked"`
-	Active    bool   `json:"active"`
-	Status    string `json:"status"`
-	StatusKey string `json:"status_key"`
-	CreatedAt string `json:"created_at"`
-	LastUsed  string `json:"last_used_at,omitempty"`
-	Command   string `json:"command,omitempty"`
-	ScriptURL string `json:"script_url,omitempty"`
+	DeviceType       string `json:"device_type"`
+	UninstallCommand string `json:"uninstall_command,omitempty"`
+	Id               int    `json:"id"`
+	Remark           string `json:"remark"`
+	Code             string `json:"code,omitempty"`
+	ExpiresAt        string `json:"expires_at,omitempty"`
+	MaxUses          int    `json:"max_uses"`
+	UsedCount        int    `json:"used_count"`
+	Revoked          bool   `json:"revoked"`
+	Active           bool   `json:"active"`
+	Status           string `json:"status"`
+	StatusKey        string `json:"status_key"`
+	CreatedAt        string `json:"created_at"`
+	LastUsed         string `json:"last_used_at,omitempty"`
+	Command          string `json:"command,omitempty"`
+	ScriptURL        string `json:"script_url,omitempty"`
 }
 
 func deployCodeEnabled() bool {
@@ -161,9 +163,12 @@ func sanitizeDeployHost(raw string) (string, error) {
 	return host, nil
 }
 
-func deployCommandFor(base, code string) string {
-	// OpenWrt normally runs as root with BusyBox sh and wget, without sudo.
-	return fmt.Sprintf(`(u='%s/deploy/%s.sh'; f=$(mktemp) || exit 1; trap 'rm -f "$f"' EXIT; if command -v curl >/dev/null 2>&1; then curl -gfsSL "$u" -o "$f"; else wget -O "$f" "$u"; fi && if [ "$(id -u)" = 0 ]; then sh "$f"; else sudo sh "$f"; fi)`, base, code)
+func deployCommandFor(base, code, device string) string {
+	shell := "sudo bash"
+	if device == file.DeployRouter {
+		shell = "sh"
+	}
+	return fmt.Sprintf("curl -fsSL %s/deploy/%s.sh | %s", base, code, shell)
 }
 
 // deployCodeOwner resolves who owns a new code. Ordinary users own their codes;
@@ -221,21 +226,25 @@ func (s *UserController) DeployCodeList() {
 	for _, code := range codes {
 		code.RLock()
 		row := deployCodeRow{
-			Id:        code.Id,
-			Remark:    code.Remark,
-			ExpiresAt: code.ExpiresAt,
-			MaxUses:   code.MaxUses,
-			UsedCount: code.UsedCount,
-			Revoked:   code.Revoked,
-			CreatedAt: code.CreatedAt,
-			LastUsed:  code.LastUsedAt,
+			DeviceType: code.DeviceType,
+			Id:         code.Id,
+			Remark:     code.Remark,
+			ExpiresAt:  code.ExpiresAt,
+			MaxUses:    code.MaxUses,
+			UsedCount:  code.UsedCount,
+			Revoked:    code.Revoked,
+			CreatedAt:  code.CreatedAt,
+			LastUsed:   code.LastUsedAt,
 		}
 		ciphertext := code.CodeCiphertext
 		code.RUnlock()
+		if row.DeviceType == file.DeployRouter {
+			row.UninstallCommand = "curl -fsSL " + base + "/deploy/router-uninstall.sh | sh -s -- uninstall"
+		}
 		if plain, err := decryptDeployCode(ciphertext); err == nil {
 			row.Code = plain
 			row.ScriptURL = base + "/deploy/" + plain + ".sh"
-			row.Command = deployCommandFor(base, plain)
+			row.Command = deployCommandFor(base, plain, row.DeviceType)
 		}
 		active, reason := file.DeployCodeStatus(code, now)
 		row.Active = active
@@ -299,6 +308,11 @@ func (s *UserController) DeployCodeCreate() {
 		s.AjaxErr("当前账号不可用，无法创建部署码")
 		return
 	}
+	device, err := file.NormalizeDeployDevice(s.GetString("device_type"))
+	if err != nil {
+		s.AjaxErr(err.Error())
+		return
+	}
 	expiresAt, err := normalizeDeployExpiryInput(s.GetString("expires_at"))
 	if err != nil {
 		s.AjaxErr(err.Error())
@@ -320,6 +334,7 @@ func (s *UserController) DeployCodeCreate() {
 		return
 	}
 	code := &file.DeployCode{
+		DeviceType:     device,
 		UserId:         userID,
 		Remark:         sanitizeDeployRemark(s.GetString("remark")),
 		CodeHash:       file.HashDeployCode(plain),
@@ -338,15 +353,17 @@ func (s *UserController) DeployCodeCreate() {
 		return
 	}
 	s.auditMutation("deploy_code.create", "deploy_code", code.Id, userID, "", nil, map[string]string{
-		"max_uses":   strconv.Itoa(maxUses),
-		"expires_at": expiresAt,
+		"device_type": device,
+		"max_uses":    strconv.Itoa(maxUses),
+		"expires_at":  expiresAt,
 	})
 	s.Data["json"] = map[string]interface{}{
-		"status":  1,
-		"msg":     "部署码已创建",
-		"id":      code.Id,
-		"code":    plain,
-		"command": deployCommandFor(base, plain),
+		"status":      1,
+		"msg":         "部署码已创建",
+		"id":          code.Id,
+		"code":        plain,
+		"device_type": device,
+		"command":     deployCommandFor(base, plain, device),
 	}
 	s.ServeJSON()
 	s.StopRun()
@@ -446,6 +463,13 @@ func deployPathSuffix(path string) string {
 }
 
 func (h *deployHandler) serveScript(w http.ResponseWriter, r *http.Request, code string) {
+	if code == "router-uninstall" {
+		// No credential, server URL or claim capability on the recovery path.
+		w.Header().Set("Content-Type", "text/x-shellscript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = io.WriteString(w, renderRouterScript("", ""))
+		return
+	}
 	if strings.Contains(code, "/") || !strings.HasPrefix(code, file.DeployCodePrefix) {
 		http.NotFound(w, r)
 		return
@@ -472,7 +496,16 @@ func (h *deployHandler) serveScript(w http.ResponseWriter, r *http.Request, code
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	script := renderDeployScript(base, code)
+	var script string
+	switch deployCode.DeviceType {
+	case file.DeployRouter:
+		script = renderRouterScript(base, code)
+	case "", file.DeployLinux:
+		script = renderDeployScript(base, code)
+	default:
+		http.NotFound(w, r)
+		return
+	}
 	w.Header().Set("Content-Type", "text/x-shellscript; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = io.WriteString(w, script)
@@ -687,7 +720,7 @@ func auditDeployClaim(r *http.Request, code *file.DeployCode, clientID, ownerID 
 		OwnerUserID:  ownerID,
 		Result:       audit.ResultSuccess,
 		Method:       r.Method,
-		Path:         r.URL.Path,
+		Path:         "/deploy/[redacted]/claim",
 		RemoteAddr:   r.RemoteAddr,
 		UserAgent:    trimUserAgent(strings.NewReplacer("\r", " ", "\n", " ").Replace(r.UserAgent())),
 		Details: map[string]string{

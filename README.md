@@ -36,7 +36,7 @@ Administrators can create users and assign multiple clients to one user; ordinar
 - 🔌 **Open API** — Versioned `/api/v1` for clients, tunnels, hosts, users, global settings and audit, with administrator signatures and scoped user tokens
 - 💻 **GUI Client** — Wails-based desktop client for Windows/macOS/Linux desktop environments
 - ⬆️ **Client maintenance** — Staged downloads and verification, actual service-path updates, GUI connection recovery, and progress/reconnection confirmation; see [update behavior and migration limits](docs/client-update.md)
-- **Bulk deploy**: the generated command supports OpenWrt `sh`, checks the matching release archive against SHA-256 and uses `curl` or POST-capable `wget`.
+- **Bulk deploy**: choose the standard Linux Bash installer or the RM2100 OpenWrt `sh` installer with a pinned test build and an independent uninstall command.
 
 ## Quick Start
 

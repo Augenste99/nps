@@ -15,7 +15,9 @@
 
 仅在手动运行 `Fork sync and release` 时检查上游正式版，不定时同步。上游工作流和 `.github/fork` 不自动合入，需人工复核。首次发布后检查两个包的可见性，未登录拉取需要公开包。
 
-**临时测试源：** OpenWrt 的 MIPSLE 客户端固定下载 `https://www.52o.xyz/npc/linux_mipsle_client.tar.gz`，按脚本内固定的 SHA-256 验证 1.1.61 测试包。测试结束后移除 `deploy_script.go` 中的测试源分支并恢复对应测试。其他平台仍依赖 Fork 正式版附件及 `checksums.txt`，只发布 `edge` 不能生成这些附件。
+**批量部署：** 历史码与普通 Linux 使用原版 Bash 模板，依赖 Fork 的 Releases。两台 RM2100 请新建「路由器（OpenWrt）」类型的部署码。路由器独立模板 `web/controllers/deploy_router.sh` 固定下载 `https://www.52o.xyz/npc/linux_mipsle_client.tar.gz`，用内置 SHA-256 校验压缩包和程序，不依赖 GitHub Release 或网站上的 `install.sh`。请仅通过可信 HTTPS 面板运行部署命令，HTTP 不能保护部署码、下发脚本或配置。
+
+路由器安装使用 `sh`、`curl`、`jsonfilter` 与 `procd`，仅支持 RM2100 原厂 2.0.23 和 OpenWrt 25.12.6。服务名 `npc-rm2100`。可在面板复制卸载命令，卸载不依赖有效部署码，不删除服务端客户端记录。若已领取后发生本地写入或启动错误，请检查面板中是否已创建记录，再决定是否重试。
 
 ## 新服务器
 

@@ -20,10 +20,8 @@ func TestRenderDeployScriptReplacesPlaceholders(t *testing.T) {
 		`SERVER="https://nps.example.com"`,
 		`CODE="npsd_testcode"`,
 		`REPO="` + version.GitHubRepository + `"`,
-		`releases/download/v` + version.VERSION,
-		`#!/bin/sh`,
-		`sha256sum`,
-		`--post-data`,
+		`releases/latest/download`,
+		`#!/usr/bin/env bash`,
 		`linux_${ARCH}_client.tar.gz`,
 		`/deploy/$CODE/claim`,
 		`systemctl`,
@@ -44,15 +42,52 @@ func TestRenderDeployScriptReplacesPlaceholders(t *testing.T) {
 	}
 }
 
-func TestDeployCommandSupportsBusyBox(t *testing.T) {
-	cmd := deployCommandFor("https://example.org", "npsd_test")
-	for _, s := range []string{`https://example.org/deploy/npsd_test.sh`, `wget -O`, `id -u`, `then sh "$f"`, `sudo sh "$f"`} {
-		if !strings.Contains(cmd, s) {
-			t.Fatalf("missing %q in %s", s, cmd)
+func TestDeployCommandsByDevice(t *testing.T) {
+	for device, shell := range map[string]string{"": "sudo bash", file.DeployLinux: "sudo bash", file.DeployRouter: "sh"} {
+		cmd := deployCommandFor("https://example.org", "npsd_test", device)
+		if cmd != "curl -fsSL https://example.org/deploy/npsd_test.sh | "+shell {
+			t.Fatalf("unexpected command for %q: %s", device, cmd)
 		}
 	}
-	if strings.Contains(cmd, "bash") || strings.Contains(renderDeployScript("https://example.org", "npsd_test"), "URLS=(") {
-		t.Fatal("deploy still requires bash")
+}
+
+func TestDeployRouterRecoveryWithoutCode(t *testing.T) {
+	db := useClientPermissionTestDb(t)
+	defer setDeployTestConfig(t)()
+	plain, err := file.GenerateDeployCode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := &file.DeployCode{DeviceType: file.DeployRouter, CodeHash: file.HashDeployCode(plain), MaxUses: 1}
+	if err := db.NewDeployCode(code); err != nil {
+		t.Fatal(err)
+	}
+	get := func(name string, want int) string {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodGet, "https://example.org/deploy/"+name+".sh", nil)
+		w := httptest.NewRecorder()
+		NewDeployHandler().ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("unexpected status: %d", w.Code)
+		}
+		return w.Body.String()
+	}
+	script := get(plain, 200)
+	for _, marker := range []string{"#!/bin/sh", "https://example.org/deploy/" + plain + "/claim", "https://www.52o.xyz/npc/linux_mipsle_client.tar.gz", "uninstall", "sha256sum"} {
+		if !strings.Contains(script, marker) {
+			t.Fatalf("router template missing %s", marker)
+		}
+	}
+	if code.UsedCount != 0 || strings.Contains(script, "__CLAIM_URL__") {
+		t.Fatal("template render consumed a use or left a placeholder")
+	}
+	if _, err := db.ConsumeDeployCode(code.Id, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	get(plain, 410)
+	recovery := get("router-uninstall", 200)
+	if !strings.Contains(recovery, `claim_url=""`) || strings.Contains(recovery, plain) {
+		t.Fatal("uninstall must not carry a deploy credential")
 	}
 }
 

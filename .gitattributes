@@ -1,3 +1,4 @@
 *.js linguist-language=golang
 *.css linguist-language=golang
 *.html linguist-language=golang
+web/controllers/deploy_router.sh text eol=lf

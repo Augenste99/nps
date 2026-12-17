@@ -397,6 +397,16 @@ Token：<span class="dev-token">YOUR_TOKEN</span></code></pre>
             </div>
             <div class="modal-body">
                 <form id="deploy-code-form" class="form form-vertical nps-form" autocomplete="off" novalidate>
+                    <fieldset class="form-group">
+                        <legend class="form-label fs-6" data-i18n-zh="设备类型" data-i18n-en="Device type">设备类型</legend>
+                        <div class="d-flex flex-wrap gap-3">
+                            <label class="form-check mb-0"><input class="form-check-input" type="radio" name="device_type" value="linux" checked>
+                                <span data-i18n-zh="普通 Linux" data-i18n-en="Linux">普通 Linux</span></label>
+                            <label class="form-check mb-0"><input class="form-check-input" type="radio" name="device_type" value="router">
+                                <span data-i18n-zh="路由器（OpenWrt）" data-i18n-en="Router (OpenWrt)">路由器（OpenWrt）</span></label>
+                        </div>
+                        <span id="deploy-router-model" class="help-block" hidden data-i18n-zh="仅限红米 RM2100：原厂 2.0.23 或 OpenWrt 25.12.6" data-i18n-en="Redmi RM2100 only: stock 2.0.23 or OpenWrt 25.12.6">仅限红米 RM2100：原厂 2.0.23 或 OpenWrt 25.12.6</span>
+                    </fieldset>
                     <div class="form-group">
                         <label class="form-label" for="deploy-code-remark" data-i18n-zh="客户端备注（可选）" data-i18n-en="Client remark (optional)">客户端备注（可选）</label>
                         <input id="deploy-code-remark" class="form-control" type="text" name="remark" maxlength="64" placeholder="留空则使用目标主机名">
@@ -865,6 +875,7 @@ $(function () {
                 .text(statusLabels[row.status_key] || row.status || localized('不可用', 'Unavailable')));
             identity.append(title);
             var meta = [];
+            meta.push(row.device_type === 'router' ? localized('路由器（OpenWrt）', 'Router (OpenWrt)') : localized('普通 Linux', 'Linux'));
             meta.push(deployUsesText(row));
             meta.push(localized('创建：', 'Created: ') + (row.created_at || '-'));
             meta.push(localized('到期：', 'Expires: ') + (row.expires_at || localized('永久', 'Never')));
@@ -887,7 +898,15 @@ $(function () {
                 .prop('disabled', row.revoked)
                 .append($('<i class="fa fa-ban" aria-hidden="true"></i>'))
                 .append($('<span></span>').text(row.revoked ? localized('已吊销', 'Revoked') : localized('吊销', 'Revoke')));
-            item.append(identity, command, copy, revoke);
+            if (row.command) command.attr('data-deploy-copy', row.command);
+            var actions = $('<div class="d-flex flex-column gap-1"></div>').append(copy);
+            if (row.uninstall_command) {
+                actions.append($('<button type="button" class="btn btn-outline"></button>')
+                    .attr('data-deploy-copy', row.uninstall_command)
+                    .append($('<i class="fa fa-copy" aria-hidden="true"></i>'))
+                    .append($('<span></span>').text(localized('复制卸载命令', 'Copy uninstall'))));
+            }
+            item.append(identity, command, actions, revoke);
             list.append(item);
         });
     }
@@ -918,7 +937,7 @@ $(function () {
 
     $('#deploy-code-list').on('click', '[data-deploy-copy]', function () {
         var command = $(this).attr('data-deploy-copy') || '';
-        if (command) npsCopyText(command, localized('安装命令已复制', 'Install command copied'));
+        if (command) npsCopyText(command, localized('命令已复制', 'Command copied'));
     });
     $('#deploy-code-list').on('click', '[data-deploy-revoke]', function () {
         var button = this;
@@ -930,9 +949,13 @@ $(function () {
             refreshDeployCodes();
         }).always(function () { button.disabled = false; });
     });
+    $('#deploy-code-form input[name="device_type"]').on('change', function () {
+        $('#deploy-router-model').prop('hidden', this.value !== 'router');
+    });
     $('#deploy-code-create').on('click', function () {
         if (this.disabled) return;
         $('#deploy-code-form')[0].reset();
+        $('#deploy-router-model').prop('hidden', true);
         $('#deploy-code-max-uses').val('0');
         var modalEl = document.getElementById('deploy-code-modal');
         if (modalEl && window.bootstrap && window.bootstrap.Modal) {
@@ -944,6 +967,7 @@ $(function () {
         var button = $('button[type="submit"][form="deploy-code-form"]');
         button.prop('disabled', true);
         post('/user/deploycodecreate', {
+            device_type: $('#deploy-code-form input[name="device_type"]:checked').val(),
             remark: $('#deploy-code-remark').val(),
             expires_at: $('#deploy-code-expires').val(),
             max_uses: $('#deploy-code-max-uses').val() || '0'

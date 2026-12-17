@@ -12,10 +12,9 @@ import (
 //
 // Placeholders use __NAME__ rather than {{ }} so the shell script can keep its
 // own ${} expansions.
-const deployScriptTemplate = `#!/bin/sh
+const deployScriptTemplate = `#!/usr/bin/env bash
 # NPS Pro 一键部署脚本（由服务端生成）
-set -u
-umask 077
+set -uo pipefail
 
 SERVER="__SERVER__"
 CODE="__CODE__"
@@ -27,21 +26,12 @@ warn() { printf '\033[1;33m[警告]\033[0m %s\n' "$*"; }
 fail() { printf '\033[1;31m[错误]\033[0m %s\n' "$*" >&2; exit 1; }
 
 [ "$(id -u)" = "0" ] || fail "请使用 root 或 sudo 运行本脚本"
-if ! command -v curl >/dev/null 2>&1; then
-  command -v wget >/dev/null 2>&1 || fail "请先安装 curl 或 wget 及 CA 证书"
-  wget --help 2>&1 | grep -q -- '--post-data' || fail "当前 wget 不支持 POST，请安装 curl 及 CA 证书"
-fi
+command -v curl >/dev/null 2>&1 || fail "系统缺少 curl，请先安装 curl"
 command -v tar >/dev/null 2>&1 || fail "系统缺少 tar，请先安装 tar"
-command -v sha256sum >/dev/null 2>&1 || fail "系统缺少 sha256sum"
-OPENWRT=0
-if [ -f /etc/openwrt_release ] || [ -x /sbin/procd ]; then
-  OPENWRT=1
-  [ -x /sbin/procd ] && [ -f /etc/rc.common ] || fail "缺少 OpenWrt procd 或 rc.common"
-fi
 
 HOSTNAME_VALUE="${NPS_DEPLOY_NAME:-}"
 if [ -z "$HOSTNAME_VALUE" ]; then
-  HOSTNAME_VALUE="$(hostname 2>/dev/null || cat /proc/sys/kernel/hostname 2>/dev/null || echo npc)"
+  HOSTNAME_VALUE="$(hostname 2>/dev/null || echo npc)"
 fi
 
 MACHINE="$(uname -m 2>/dev/null || echo unknown)"
@@ -52,73 +42,50 @@ case "$MACHINE" in
   armv6l)                  ARCH="arm_v6" ;;
   armv5l|armv5tel|arm)     ARCH="arm_v5" ;;
   i386|i486|i586|i686|x86) ARCH="386" ;;
-  mips|mips64)
-    ARCH="$MACHINE"
-    if [ "$OPENWRT" = 1 ]; then
-      case "$(sed -n 's/^DISTRIB_ARCH=//p' /etc/openwrt_release 2>/dev/null)" in
-        *mips64el*|*mips64le*) ARCH="mips64le" ;;
-        *mipsel*|*mipsle*) ARCH="mipsle" ;;
-        *mips64*) ARCH="mips64" ;;
-        *mips*) ARCH="mips" ;;
-        *) fail "无法确定 MIPS 字节序，请检查 /etc/openwrt_release" ;;
-      esac
-    fi ;;
+  mips64)                  ARCH="mips64" ;;
   mips64el|mips64le)       ARCH="mips64le" ;;
+  mips)                    ARCH="mips" ;;
   mipsel|mipsle)           ARCH="mipsle" ;;
   *) fail "不支持的 CPU 架构：$MACHINE，请手动下载对应平台的 NPC" ;;
 esac
 
-[ "$(uname -s)" = Linux ] || fail "本脚本仅支持 Linux"
-OS_NAME=linux
+OS_NAME="$(uname -s 2>/dev/null | tr '[:upper:]' '[:lower:]')"
+[ "$OS_NAME" = "linux" ] || fail "本脚本仅支持 Linux；$OS_NAME 请手动安装 NPC"
 ASSET="linux_${ARCH}_client.tar.gz"
 info "主机 $HOSTNAME_VALUE，架构 $MACHINE（$ASSET）"
 
-TMP_DIR="$(mktemp -d)" || fail "无法创建临时目录"
+TMP_DIR="$(mktemp -d 2>/dev/null || echo /tmp/nps-deploy-$$)"
+mkdir -p "$TMP_DIR"
 cleanup() { rm -rf "$TMP_DIR"; }
 trap cleanup EXIT
 
-download() {
-  if command -v curl >/dev/null 2>&1; then
-    curl -gfsSL --connect-timeout 15 --retry 2 "$1" -o "$2"
-  else
-    wget -O "$2" "$1"
-  fi
-}
-if [ "$OPENWRT" = 1 ] && [ "$ARCH" = mipsle ]; then
-  # Temporary RM2100 test build: pin both the URL and the verified archive.
-  NPC_URL="https://www.52o.xyz/npc/linux_mipsle_client.tar.gz"
-  EXPECTED="59d3f181351d1a7918cdab8c858291910553d0f64a22631f768c2107e136fb8c"
+BASE="https://github.com/$REPO/releases/latest/download"
+if [ -n "${NPS_NPC_URL:-}" ]; then
+  URLS=("$NPS_NPC_URL")
 else
-  BASE="https://github.com/$REPO/releases/download/v__VERSION__"
-  download "$BASE/checksums.txt" "$TMP_DIR/checksums.txt" || fail "下载校验清单失败，请检查网络与 CA 证书"
-  EXPECTED="$(awk -v f="$ASSET" '$2 == f || $2 == "./" f {print $1}' "$TMP_DIR/checksums.txt")"
-  [ "${#EXPECTED}" = 64 ] || fail "校验清单中未找到唯一的 $ASSET"
-  NPC_URL="${NPS_NPC_URL:-$BASE/$ASSET}"
-fi
-download "$NPC_URL" "$TMP_DIR/npc.tar.gz" || fail "下载 NPC 失败"
-ACTUAL="$(sha256sum "$TMP_DIR/npc.tar.gz")" || fail "无法计算 SHA-256"
-[ "${ACTUAL%% *}" = "$EXPECTED" ] || fail "NPC 校验失败，已停止安装"
-tar -xzf "$TMP_DIR/npc.tar.gz" -C "$TMP_DIR" npc || fail "解压 NPC 失败"
-[ -f "$TMP_DIR/npc" ] || fail "压缩包中未找到 npc 可执行文件"
-chmod 0755 "$TMP_DIR/npc" || fail "无法设置 NPC 执行权限"
-if [ "$OPENWRT" = 1 ]; then
-  [ -w /usr/bin ] && [ -w /etc/init.d ] || fail "OpenWrt 安装目录不可写"
-  required="$(du -k "$TMP_DIR/npc" | awk 'NR==1 {print $1}')"
-  available="$(df -k /usr/bin | awk 'END {print $(NF-2)}')"
-  [ -n "$required" ] && [ -n "$available" ] && [ "$available" -gt "$((required+256))" ] || fail "OpenWrt 可用空间不足或无法读取"
+  URLS=("$BASE/$ASSET" "https://ghproxy.cn/$BASE/$ASSET" "https://mirror.ghproxy.com/$BASE/$ASSET")
 fi
 
+DOWNLOADED=0
+for url in "${URLS[@]}"; do
+  info "下载 NPC：$url"
+  if curl -fsSL --connect-timeout 15 --retry 2 "$url" -o "$TMP_DIR/npc.tar.gz"; then
+    DOWNLOADED=1
+    break
+  fi
+  warn "下载失败，尝试下一个地址"
+done
+[ "$DOWNLOADED" = "1" ] || fail "下载 NPC 失败，请检查网络或使用 NPS_NPC_URL 指定二进制地址"
+tar -xzf "$TMP_DIR/npc.tar.gz" -C "$TMP_DIR" || fail "解压 NPC 失败"
+[ -f "$TMP_DIR/npc" ] || fail "压缩包中未找到 npc 可执行文件"
+chmod +x "$TMP_DIR/npc"
+
 info "向服务端领取客户端配置"
-if command -v curl >/dev/null 2>&1; then
-  CLAIM_JSON="$(curl -gfsS --connect-timeout 10 \
-    --data-urlencode "hostname=$HOSTNAME_VALUE" \
-    --data-urlencode "os=$OS_NAME" \
-    --data-urlencode "arch=$ARCH" \
-    "$CLAIM_URL")" || fail "领取部署配置失败，请确认部署码有效且未过期"
-else
-  SAFE_NAME="$(printf '%s' "$HOSTNAME_VALUE" | LC_ALL=C tr -c 'a-zA-Z0-9._-' '_')"
-  CLAIM_JSON="$(wget -O - --post-data="hostname=$SAFE_NAME&os=$OS_NAME&arch=$ARCH" "$CLAIM_URL")" || fail "领取部署配置失败"
-fi
+CLAIM_JSON="$(curl -fsSL --connect-timeout 10 --retry 2 \
+  --data-urlencode "hostname=$HOSTNAME_VALUE" \
+  --data-urlencode "os=$OS_NAME" \
+  --data-urlencode "arch=$ARCH" \
+  "$CLAIM_URL")" || fail "领取部署配置失败，请确认部署码有效且未过期"
 
 json_string() { printf '%s' "$1" | sed -n 's/.*"'"$2"'"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1; }
 json_number() { printf '%s' "$1" | sed -n 's/.*"'"$2"'"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -n1; }
@@ -134,10 +101,7 @@ case "$CLAIM_JSON" in *'"tls":true'*) TLS_FLAG="true" ;; esac
 TLS_SERVER_NAME="$(json_string "$CLAIM_JSON" tls_server_name)"
 TLS_FINGERPRINT="$(json_string "$CLAIM_JSON" tls_fingerprint)"
 [ -n "$SERVER_ADDR" ] && [ -n "$VKEY" ] || fail "服务端返回的配置不完整"
-[ -n "$CLIENT_ID" ] && [ "$CLIENT_ID" -gt 0 ] || fail "客户端 ID 无效"
-case "$SERVER_ADDR$VKEY$TLS_SERVER_NAME$TLS_FINGERPRINT" in
-  *[!a-zA-Z0-9._:/=+@%\[\]-]*) fail "服务端返回的参数含有不支持的字符" ;;
-esac
+[ -n "$CLIENT_ID" ] || CLIENT_ID="0"
 
 SERVICE_NAME="npc-$CLIENT_ID"
 BIN_PATH="/usr/local/bin/npc"
@@ -173,28 +137,26 @@ if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
     sleep 1
   done
   [ "$SERVICE_STATE" = "active" ] || fail "服务 $SERVICE_NAME 当前状态为 ${SERVICE_STATE:-unknown}，请运行 journalctl -u $SERVICE_NAME -n 50 查看原因"
-elif [ "$OPENWRT" = 1 ]; then
+elif [ -f /etc/openwrt_release ] || [ -x /sbin/procd ]; then
   info "检测到 OpenWrt procd，写入 /etc/init.d/$SERVICE_NAME"
-  BIN_PATH="/usr/bin/$SERVICE_NAME"
-  cp "$TMP_DIR/npc" "$BIN_PATH.new" && chmod 0755 "$BIN_PATH.new" && mv -f "$BIN_PATH.new" "$BIN_PATH" || fail "安装 NPC 失败"
-  cat > "$TMP_DIR/init" <<EOF
+  install_binary
+  cat > "/etc/init.d/$SERVICE_NAME" <<EOF
 #!/bin/sh /etc/rc.common
 USE_PROCD=1
 START=90
 STOP=10
 start_service() {
 	procd_open_instance
-	procd_set_param command $BIN_PATH $RUN_ARGS -log=stdout
+	procd_set_param command $BIN_PATH $RUN_ARGS -log=file -log_path=$LOG_PATH
 	procd_set_param respawn
 	procd_set_param stdout 1
 	procd_set_param stderr 1
 	procd_close_instance
 }
 EOF
-  cp "$TMP_DIR/init" "/etc/init.d/$SERVICE_NAME.new" && chmod 0700 "/etc/init.d/$SERVICE_NAME.new" && mv -f "/etc/init.d/$SERVICE_NAME.new" "/etc/init.d/$SERVICE_NAME" || fail "写入 procd 服务失败"
-  "/etc/init.d/$SERVICE_NAME" enable || fail "启用 $SERVICE_NAME 失败"
+  chmod +x "/etc/init.d/$SERVICE_NAME"
+  "/etc/init.d/$SERVICE_NAME" enable >/dev/null 2>&1 || true
   "/etc/init.d/$SERVICE_NAME" restart || fail "启动 $SERVICE_NAME 失败"
-  LOG_PATH="logread"
 elif command -v rc-update >/dev/null 2>&1 && command -v rc-service >/dev/null 2>&1; then
   info "检测到 OpenRC，写入 /etc/init.d/$SERVICE_NAME"
   install_binary
@@ -239,7 +201,6 @@ func renderDeployScript(base, code string) string {
 	script = strings.ReplaceAll(script, "__SERVER__", escapeShellDoubleQuoted(base))
 	script = strings.ReplaceAll(script, "__CODE__", escapeShellDoubleQuoted(code))
 	script = strings.ReplaceAll(script, "__REPO__", npsversion.GitHubRepository)
-	script = strings.ReplaceAll(script, "__VERSION__", npsversion.VERSION)
 	return script
 }
 

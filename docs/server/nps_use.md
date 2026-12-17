@@ -151,20 +151,20 @@ Docker 持久化、文件权限和归档见 [1.1.44 升级说明](../upgrade-1.1
 ## 批量部署
 
 「接入与安全 → 批量部署」可以为 Linux 主机生成一条安装命令，省去手工创建客户端、
-下载 NPC、注册服务三步。从 HTTPS 面板复制完整命令。命令先下载脚本，
-成功后使用 `sh` 执行，root 无需 `sudo`。不要把包含部署码的命令公开。
+下载 NPC、注册服务三步。从 HTTPS 面板复制完整命令。普通 Linux 和历史部署码
+使用上游 `sudo bash` 模板，路由器使用 `sh`，需要 root。不要把包含部署码的命令公开。
 
 创建部署码时可以设置客户端备注、有效期和使用次数上限（`0` 为不限）。
 部署成功后新建客户端的名称带 `🔴` 前缀并同时保留备注与主机名：填了备注为
 `🔴备注_主机名`，未填备注为 `🔴主机名`，便于在客户端列表里一眼认出自动部署的机器。
 备注超过 64 字符时先压缩备注，主机名始终保留。
-执行脚本的机器会自动上报主机名，脚本按 `uname -m` 选择 amd64、arm64、armv7、
-armv6、armv5、386、mips 等对应 Release 资产。脚本从 `Augenste99/nps`
-下载与服务端版本匹配的校验清单，先验证 SHA-256 再领取配置。即使通过
-`NPS_NPC_URL` 指定压缩包地址，也需要能读取该清单。
-OpenWrt 需要 `procd`、`tar`、`sha256sum`、CA 证书及 `curl` 或支持 POST 的 `wget`。
+普通 Linux 按 `uname -m` 选择 `Augenste99/nps` 最新正式版附件，支持 `NPS_NPC_URL`。
+路由器模板只适用于 RM2100 原厂 2.0.23 和 OpenWrt 25.12.6，使用 `curl`、`tar`、
+`sha256sum`、`jsonfilter` 和 `procd`。它验证固定测试包与二进制摘要，保留 5 MiB，
+领取配置后启用单实例 `npc-rm2100`。在部署码列表中可复制独立卸载命令。
+详见[路由器测试源及卸载](../fork-deploy.md)。
 
-服务安装按 systemd → OpenWrt procd → OpenRC → sysv / nohup 依次降级，
+普通 Linux 模板按 systemd → OpenWrt procd → OpenRC → sysv / nohup 依次降级，
 服务名为 `npc-<客户端ID>`，因此同一台机器可以并存多个不同 VKey 的实例。
 systemd 环境下脚本会校验 unit 文件与 `systemctl is-active`，失败时打印安装日志并
 提示 `journalctl -u npc-<客户端ID> -n 50`；检测到旧版脚本遗留的 `Npc.service` 时

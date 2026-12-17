@@ -23,6 +23,22 @@ import (
 // so guessing a live code is impractical even though the endpoint is public.
 const DeployCodePrefix = "npsd_"
 
+const (
+	DeployLinux  = "linux"
+	DeployRouter = "router"
+)
+
+func NormalizeDeployDevice(raw string) (string, error) {
+	switch strings.TrimSpace(raw) {
+	case "", DeployLinux: // Records created before the device selector.
+		return DeployLinux, nil
+	case DeployRouter:
+		return DeployRouter, nil
+	default:
+		return "", errors.New("不支持的部署设备类型")
+	}
+}
+
 // DeployCode is a self-service bootstrap credential. It lets an unattended
 // machine claim one client and download NPC without the operator copying a
 // VKey by hand. Only the digest is used for lookup; the ciphertext exists so
@@ -31,6 +47,7 @@ type DeployCode struct {
 	Id             int
 	UserId         int
 	Remark         string
+	DeviceType     string
 	CodeHash       string
 	CodeCiphertext string
 	// ExpiresAt is an absolute local timestamp. An empty value never expires;
@@ -124,6 +141,11 @@ func (s *DbUtils) NewDeployCode(code *DeployCode) error {
 		return err
 	}
 	code.ExpiresAt = expiresAt
+	device, err := NormalizeDeployDevice(code.DeviceType)
+	if err != nil {
+		return err
+	}
+	code.DeviceType = device
 
 	deployCodeMutationMu.Lock()
 	defer deployCodeMutationMu.Unlock()
@@ -356,6 +378,9 @@ func loadDeployCodesFromEntities(jsonDb *JsonDb, rows map[int]json.RawMessage) e
 			return fmt.Errorf("SQLite 部署码 %d 缺少摘要", id)
 		}
 		code.Id = id
+		if code.DeviceType == "" {
+			code.DeviceType = DeployLinux
+		}
 		jsonDb.DeployCodes.Store(id, code)
 		if id > int(jsonDb.DeployCodeIncreaseId) {
 			jsonDb.DeployCodeIncreaseId = int32(id)
