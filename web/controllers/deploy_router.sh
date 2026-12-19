@@ -17,6 +17,25 @@ main() {
   hash() { sha256sum "$1" | awk 'NR==1 {print $1}'; }
   mib() { awk -v n="$1" 'BEGIN {printf "%.2f MiB", n/1024}'; }
   valid_id() { case "$1" in ''|0*|*[!0-9]*) return 1 ;; esac; [ "${#1}" -le 10 ]; }
+  valid_port() {
+    case "$1" in ''|0*|*[!0-9]*) return 1 ;; esac
+    [ "${#1}" -le 5 ] && [ "$1" -ge 1 ] && [ "$1" -le 65535 ]
+  }
+  server_host=
+  server_port=
+  valid_server() {
+    server_port=${1##*:}
+    server_host=${1%:*}
+    valid_port "$server_port" || return 1
+    case "$server_host" in
+      \[*\]) server_host=${server_host#\[}
+        case "$server_host" in *\]*) ;; *) return 1 ;; esac
+        server_host=${server_host%\]}
+        case "$server_host" in *\]*) return 1 ;; esac
+        printf '%s' "$server_host" | grep -Eq '^[0-9a-fA-F:]+$' || return 1 ;;
+      ''|*:*|*[!a-zA-Z0-9._-]*) return 1 ;;
+    esac
+  }
   exists() { [ -e "$1" ] || [ -L "$1" ]; }
   regular() { [ -f "$1" ] && [ ! -L "$1" ]; }
   space() {
@@ -27,10 +46,18 @@ main() {
   }
   mode=${1:-install}
   requested=${2:-}
-  case "$mode" in check|install|add|uninstall) ;; *) fail '用法：sh -s -- [check|install|add|uninstall [ID]]' ;; esac
-  [ "$mode" = uninstall ] || [ -n "$claim_url" ] || fail '此地址仅用于卸载'
+  case "$mode" in check|install|add|uninstall|attach) ;; *) fail '用法：sh -s -- [check|install|add|uninstall [ID]|attach]' ;; esac
+  if [ "$mode" != attach ] && [ "$mode" != uninstall ]; then
+    [ -n "$claim_url" ] || fail '此地址仅用于卸载'
+  fi
   if [ "$#" -gt 1 ]; then
-    [ "$mode" = uninstall ] && [ "$#" = 2 ] && valid_id "$requested" || fail '卸载时请指定数字客户端 ID'
+    if [ "$mode" = uninstall ]; then
+      [ "$#" = 2 ] && valid_id "$requested" || fail '卸载时请指定数字客户端 ID'
+    elif [ "$mode" = attach ]; then
+      [ "$#" = 4 ] || fail 'attach 需要按顺序提供 server vkey client-id，或交互输入'
+    else
+      fail '参数数量不正确'
+    fi
   fi
   [ "$(id -u)" = 0 ] || fail '请使用 root'
   [ "$(uname -s)" = Linux ] || fail '仅支持 Linux'
@@ -160,6 +187,39 @@ main() {
     echo "[完成] 仅卸载 npc-$requested，面板记录保留"
     exit 0
   fi
+  attach=0
+  if [ "$mode" = attach ]; then
+    attach=1
+    if [ "$#" -eq 1 ]; then
+      # Interactive input is line-buffered and VKey is visibly echoed by request.
+      # Allow non-tty redirected input, e.g. a local provisioning console/pipe.
+      printf '请输入已有客户端的 Bridge 地址和端口（例如 121.196.234.98:9024）：\n'
+      IFS= read -r address || fail '未读取到 server'
+      printf '请输入已有客户端的验证密钥（VKey）：\n'
+      IFS= read -r key || fail '未读取到 vkey'
+      printf '请输入已有客户端 ID：\n'
+      IFS= read -r client || fail '未读取到 client-id'
+    elif [ "$#" -eq 4 ]; then
+      address=$2
+      key=$3
+      client=$4
+    fi
+    valid_server "$address" || fail 'Bridge 地址需为主机或IP加有效端口，例如 121.196.234.98:9024'
+    case "$address" in *[!a-zA-Z0-9._:%\[\]-]*) fail 'Bridge 地址格式无效' ;; esac
+    [ -n "$key" ] || fail 'VKey 不能为空'
+    if printf '%s' "$key" | grep -q '[[:cntrl:]]'; then fail 'VKey 必须是单行文本'; fi
+    valid_id "$client" || fail '客户端 ID 必须是正整数'
+    paths "$client"
+    if exists "$instance" || exists "$service"; then
+      fail "客户端 $client 已存在本机实例或服务，请先卸载后重新 attach"
+    fi
+    if exists "$dir/npc.rm2100-owner"; then
+      fail '检测到旧版 npc-rm2100，请先追加 uninstall 清理旧版，再 attach'
+    fi
+    for entry in /etc/rc.d/[SK][0-9][0-9]npc-"$client"; do
+      ! exists "$entry" || fail "已存在客户端 $client 的同名启动项"
+    done
+  fi
   if [ "$mode" = install ] && [ -n "$matches" ]; then
     echo "[信息] 此码已安装客户端：$matches。未重复领取；追加 add 可新增实例。"
     exit 0
@@ -168,7 +228,9 @@ main() {
     echo '[提示] 检测到旧版 npc-rm2100，新安装不会覆盖旧服务。'
     if regular "$dir/npc" && [ "$(hash "$dir/npc")" = "$binsha" ]; then shared=$dir/npc; fi
   fi
-  for tool in curl tar wc mktemp df chmod ln jsonfilter; do
+  required_tools='curl tar wc mktemp df chmod ln jsonfilter'
+  [ "$attach" = 0 ] || required_tools='curl tar wc mktemp df chmod ln'
+  for tool in $required_tools; do
     command -v "$tool" >/dev/null 2>&1 || fail "缺少 $tool"
   done
   [ -x /sbin/procd ] && [ -f /etc/rc.common ] && [ -w /etc/init.d ] && [ -w /etc/rc.d ] ||
@@ -213,28 +275,41 @@ main() {
   printf '%s\n' "$version" | grep -Fx "Version: $release" || fail '程序版本不匹配'
   printf '%s\n' "$version" | grep '^Core version:' || :
   space "$dir" 5120
-  echo '[5/6] 向 NPS 领取客户端配置'
-  # Claim is not idempotent. Do not retry or follow redirects.
-  curl -gfsS --connect-timeout 10 --max-time 30 --max-filesize 16384 \
-    --data-urlencode "hostname=$name" --data 'os=linux&arch=mipsle' \
-    -o "$work/response" "$claim_url" || fail '领取失败，请在面板核对部署码和使用次数'
-  field() { jsonfilter -i "$work/response" -e "@.$1" 2>/dev/null || :; }
-  [ "$(field status)" = 1 ] || fail '部署码不可用'
-  address=$(field server)
-  key=$(field vkey)
-  client=$(field client_id)
-  tls=$(field tls)
-  sni=$(field tls_server_name)
-  pin=$(field tls_fingerprint)
-  ticket=$(field status_ticket)
-  valid_id "$client" || fail '客户端编号无效'
-  case "$address" in *:*) ;; *) fail 'Bridge 地址无效' ;; esac
-  case "$address$pin$sni" in *[!a-zA-Z0-9._:%\[\]-]*) fail '连接参数无效' ;; esac
-  case "$key" in ''|*[!a-zA-Z0-9_-]*) fail '客户端密钥格式无效' ;; esac
-  case "$tls" in true|false) ;; *) fail 'TLS 配置无效' ;; esac
+  if [ "$attach" = 1 ]; then
+    echo '[5/6] 使用已输入的 server、vkey、client-id；不领取配置，不创建客户端'
+    tls=false
+    sni=
+    pin=
+    ticket=
+  else
+    echo '[5/6] 向 NPS 领取客户端配置'
+    # Claim is not idempotent. Do not retry or follow redirects.
+    curl -gfsS --connect-timeout 10 --max-time 30 --max-filesize 16384 \
+      --data-urlencode "hostname=$name" --data 'os=linux&arch=mipsle' \
+      -o "$work/response" "$claim_url" || fail '领取失败，请在面板核对部署码和使用次数'
+    field() { jsonfilter -i "$work/response" -e "@.$1" 2>/dev/null || :; }
+    [ "$(field status)" = 1 ] || fail '部署码不可用'
+    address=$(field server)
+    key=$(field vkey)
+    client=$(field client_id)
+    tls=$(field tls)
+    sni=$(field tls_server_name)
+    pin=$(field tls_fingerprint)
+    ticket=$(field status_ticket)
+    valid_id "$client" || fail '客户端编号无效'
+    case "$address" in *:*) ;; *) fail 'Bridge 地址无效' ;; esac
+    case "$address$pin$sni" in *[!a-zA-Z0-9._:%\[\]-]*) fail '连接参数无效' ;; esac
+    case "$key" in ''|*[!a-zA-Z0-9_-]*) fail '客户端密钥格式无效' ;; esac
+    case "$tls" in true|false) ;; *) fail 'TLS 配置无效' ;; esac
+  fi
   paths "$client"
   echo "  客户端 ID $client | TCP $address | TLS=$tls | 密钥已隐藏"
-  printf '  备注：%s\n' "$(field remark | tr -d '\000-\037\177')"
+  if [ "$attach" = 0 ]; then
+    printf '  备注：%s\n' "$(field remark | tr -d '\000-\037\177')"
+  fi
+  if [ "$attach" = 1 ]; then
+    echo '  使用已有客户端 VKey，不修改后台客户端；TLS 默认关闭，仅按输入的 server 直连'
+  fi
   echo "  程序 $target | 服务 $service | 直连参数 $instance/run | 凭据 $instance/key"
   if command -v logread >/dev/null 2>&1; then echo '  日志：系统 logread'; else echo '  日志：procd 标准输出，本机无 logread，未写入闪存'; fi
   for entry in "$service" /etc/rc.d/[SK][0-9][0-9]npc-"$client"; do
@@ -276,6 +351,15 @@ EOF
   "$service" enable && "$service" start || fail '服务注册失败，已请求回滚，请检查面板客户端记录'
   committed=1
   echo "[已安装] npc-$client | 卸载：在原命令末尾追加 uninstall $client"
+  if [ "$attach" = 1 ]; then
+    sleep 1
+    if ubus call service list 2>/dev/null | jsonfilter -e "@['npc-$client'].instances.*.running" | grep -qx true; then
+      echo "[运行中] 服务已启动，请在 NPS 面板确认客户端 $client 的在线状态"
+    else
+      echo "[警告] 未确认进程运行，请检查 $service 和 Bridge $address"
+    fi
+    exit 0
+  fi
   for delay in 1 2 3 4 5; do
     sleep "$delay"
     if [ -n "$ticket" ] && [ "$(curl -gfsS --connect-timeout 2 --max-time 3 --data-urlencode "ticket=$ticket" "${claim_url%/*/*}/router-status" 2>/dev/null || :)" = online ]; then

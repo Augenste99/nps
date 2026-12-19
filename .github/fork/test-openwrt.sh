@@ -133,5 +133,41 @@ for dir in "$root/usr/bin" "$root/data"; do
   test ! -e "$root/etc/init.d/npc-rm2100"
   test ! -e "$dir/npc"
   test -z "$(find "$root/tmp" -name 'rm2100-online.*' -print)"
+  : > "$root/calls"
+  run attach 121.196.234.98:9025 existingKey123 31 > "$root/report"
+  attached="$dir/nps-router/31"
+  cmp "$root/npc" "$attached/npc"
+  grep -Fxq 'existingKey123' "$attached/key"
+  grep -Fq -- '-server="121.196.234.98:9025"' "$attached/run"
+  grep -Fq -- '-tls_enable=false' "$attached/run"
+  test "$(wc -l < "$root/calls")" -eq 2
+  if grep -Fq claim "$root/calls"; then exit 1; fi
+  grep -Fq '[运行中]' "$root/report"
+  if run attach 121.196.234.98:9025 existingKey123 31; then exit 1; fi
+  if printf '%s\n' 'issue-123' | run attach 121.196.234.98:9023; then exit 1; fi
+  run uninstall 31
+  test ! -e "$attached"
+  if ! printf '%s\n' 121.196.234.98:9025 existingKey456 32 | run attach > "$root/report"; then
+    cat "$root/report"
+    exit 1
+  fi
+  attached2="$dir/nps-router/32"
+  grep -Fxq existingKey456 "$attached2/key"
+  grep -Fq '[运行中]' "$root/report"
+  if run attach badserver existingKey456 33; then exit 1; fi
+  if run attach 121.196.234.98:99999 existingKey456 33; then exit 1; fi
+  if run attach 'bad host' 9025 existingKey456 33; then exit 1; fi
+  if run attach 121.196.234.98:9025 "$(printf 'bad\tkey')" 33; then exit 1; fi
+  if run attach 121.196.234.98:9025 'bad key' 0; then exit 1; fi
+  if run attach 121.196.234.98:9025 existingKey456; then exit 1; fi
+  if run attach 121.196.234.98:9025 existingKey456 33 extra; then exit 1; fi
+  if run attach 121.196.234.98:9025 existingKey456 0; then exit 1; fi
+  run uninstall 32
+  run attach 121.196.234.98:9025 legacyKey-with.dot 34 > "$root/report"
+  grep -Fxq legacyKey-with.dot "$dir/nps-router/34/key"
+  run uninstall 34
+  run attach '[2001:db8::1]:9025' oldKey42 35 > "$root/report"
+  grep -Fxq oldKey42 "$dir/nps-router/35/key"
+  run uninstall 35
 done
 echo "OpenWrt simulation passed"

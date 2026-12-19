@@ -73,7 +73,7 @@ func TestDeployRouterRecoveryWithoutCode(t *testing.T) {
 		return w.Body.String()
 	}
 	script := get(plain, 200)
-	for _, marker := range []string{"#!/bin/sh", "https://example.org/deploy/" + plain + "/claim", "https://www.52o.xyz/npc/linux_mipsle_client.tar.gz", "uninstall", "sha256sum"} {
+	for _, marker := range []string{"#!/bin/sh", "https://example.org/deploy/" + plain + "/claim", "https://www.52o.xyz/npc/linux_mipsle_client.tar.gz", "uninstall", "sha256sum", "attach", "client-id"} {
 		if !strings.Contains(script, marker) {
 			t.Fatalf("router template missing %s", marker)
 		}
