@@ -8,7 +8,14 @@ echo router > "$root/proc/sys/kernel/hostname"
 printf 'fs / overlay rw 0 0\nfs /data ubifs rw 0 0\n' > "$root/proc/mounts"
 printf '#!/bin/sh\nexit 0\n' > "$root/sbin/procd"
 chmod +x "$root/sbin/procd"
-printf '#!/bin/sh\necho "Version: 1.1.61.1"\n' > "$root/npc"
+cat > "$root/npc" <<'NPC'
+#!/bin/sh
+[ ! -e "$root/kill-version" ] || kill -KILL $$
+for staged_package in "$root"/tmp/npc-router-online.*/package; do
+  [ ! -e "$staged_package" ] || exit 97
+done
+echo "Version: 1.1.61.1"
+NPC
 chmod +x "$root/npc"
 tar -czf "$root/package" -C "$root" npc
 digest=$(sha256sum "$root/package" | cut -d' ' -f1)
@@ -114,19 +121,20 @@ for case_name in rm2100-stock rm2100-fanchm k3-fanchm ax6s-fanchm; do
   printf "DISTRIB_ARCH='%s'\nDISTRIB_TARGET='%s'\nDISTRIB_RELEASE='25.12.6'\n" "$arch" "$target" > "$root/etc/openwrt_release"
   echo "$board" > "$root/tmp/sysinfo/board_name"
   : > "$root/calls"
-  run check
+  run check > "$root/report"
+  grep -Fq '[通过] 下载、校验清单、摘要和程序版本检查通过，未安装' "$root/report"
   failure=download run check > "$root/report" || exit 1
   grep -Fq 'GitHub直连 下载失败，尝试下一个来源' "$root/report"
-  grep -Fq 'gh-proxy.com 下载、checksums.txt 与版本校验通过' "$root/report"
+  grep -Fq 'gh-proxy.com 下载、校验清单与压缩包摘要通过' "$root/report"
   failure=checksum_direct run check > "$root/report" || exit 1
   grep -Fq 'GitHub直连 下载校验清单失败，尝试下一个来源' "$root/report"
-  grep -Fq 'gh-proxy.com 下载、checksums.txt 与版本校验通过' "$root/report"
+  grep -Fq 'gh-proxy.com 下载、校验清单与压缩包摘要通过' "$root/report"
   failure=corrupt run check > "$root/report" || exit 1
   grep -Fq 'GitHub直连 压缩包 SHA-256 不匹配，尝试下一个来源' "$root/report"
-  grep -Fq 'gh-proxy.com 下载、checksums.txt 与版本校验通过' "$root/report"
+  grep -Fq 'gh-proxy.com 下载、校验清单与压缩包摘要通过' "$root/report"
   failure=checksum_corrupt run check > "$root/report" || exit 1
   grep -Fq 'GitHub直连 压缩包 SHA-256 不匹配，尝试下一个来源' "$root/report"
-  grep -Fq 'gh-proxy.com 下载、checksums.txt 与版本校验通过' "$root/report"
+  grep -Fq 'gh-proxy.com 下载、校验清单与压缩包摘要通过' "$root/report"
   if space=1 run; then exit 1; fi
   test ! -s "$root/calls"
   if failure=all_sources run check > "$root/report" 2>&1; then exit 1; fi
@@ -134,8 +142,14 @@ for case_name in rm2100-stock rm2100-fanchm k3-fanchm ax6s-fanchm; do
   if failure=all_sources space=90000 run > "$root/report" 2>&1; then exit 1; fi
   test ! -e "$dir/nps-router/27"
   failure=download run attach bridge.example.com:9025 existingKey123 31 > "$root/report" || exit 1
-  grep -Fq 'gh-proxy.com 下载、checksums.txt 与版本校验通过' "$root/report"
+  grep -Fq 'gh-proxy.com 下载、校验清单与压缩包摘要通过' "$root/report"
   run uninstall 31
+  : > "$root/kill-version"
+  if run attach bridge.example.com:9025 existingKey123 36 > "$root/report" 2>&1; then exit 1; fi
+  rm -f "$root/kill-version"
+  grep -Fq '程序版本校验被系统终止（可能是路由器可用内存不足）' "$root/report"
+  test ! -e "$dir/nps-router/36"
+  test ! -e "$root/etc/init.d/npc-36"
   for scenario in claim service; do
     if failure=$scenario run; then exit 1; fi
     test ! -e "$dir/nps-router/27"

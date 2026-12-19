@@ -18,6 +18,7 @@ main() {
   asset=
   release_base=
   expected=
+  binsha=
   fail() { printf '[错误] %s\n' "$*" >&2; exit 1; }
   hash() { sha256sum "$1" | awk 'NR==1 {print $1}'; }
   mib() { awk -v n="$1" 'BEGIN {printf "%.2f MiB", n/1024}'; }
@@ -166,14 +167,14 @@ main() {
         rm -f "$instance/npc" "$instance/owner" "$instance/key" "$instance/run"
         rmdir "$instance"
       fi
-      [ "$created_home" = 0 ] || rmdir "$home"
     fi
     if [ -n "$stage" ]; then
       rm -f "$stage/npc"
       rmdir "$stage"
     fi
+    if [ "$committed" = 0 ] && [ "$created_home" = 1 ]; then rmdir "$home"; fi
     if [ -n "$work" ]; then
-      rm -f "$work/package" "$work/checksums" "$work/entries" "$work/npc-check" "$work/response" "$work/service"
+      rm -f "$work/package" "$work/checksums" "$work/entries" "$work/response" "$work/service"
       rmdir "$work"
     fi
     rmdir "$lock"
@@ -273,7 +274,7 @@ main() {
     echo "[信息] 此码已安装客户端：$matches。未重复领取；追加 add 可新增实例。"
     exit 0
   fi
-  required_tools='curl tar wc mktemp df chmod ln cmp'
+  required_tools='curl tar wc mktemp df chmod ln'
   for tool in $required_tools; do
     command -v "$tool" >/dev/null 2>&1 || fail "缺少 $tool"
   done
@@ -298,7 +299,7 @@ main() {
   download_source() {
     prefix=$1
     source=$2
-    rm -f "$work/package" "$work/npc-check"
+    rm -f "$work/package"
     progress=-s
     if [ -t 2 ]; then progress=--progress-bar; fi
     curl --proto '=https' --proto-redir '=https' -fSL $progress --retry 2 --connect-timeout 12 \
@@ -317,20 +318,10 @@ main() {
       END { if (count == 1) print size }' "$work/entries")
     [ -n "$npc_size" ] && [ "$npc_size" -gt 0 ] ||
       { rm -f "$work/package"; return 1; }
-    temp_required=$(((npc_size + 1023) / 1024 + 2048))
-    space /tmp "$temp_required"
-    tar -xzOf "$work/package" npc > "$work/npc-check" 2>/dev/null ||
-      { rm -f "$work/package" "$work/npc-check"; return 1; }
-    size=$(wc -c < "$work/npc-check" | tr -d ' ')
-    [ "$size" -gt 0 ] || { rm -f "$work/package" "$work/npc-check"; return 1; }
-    chmod 0755 "$work/npc-check" 2>/dev/null || true
-    version=$("$work/npc-check" -version 2>/dev/null) || { rm -f "$work/package" "$work/npc-check"; return 1; }
-    if ! printf '%s\n' "$version" | grep -Fx "Version: $release" >/dev/null; then
-      rm -f "$work/package" "$work/npc-check"
-      echo "  $source 程序版本不匹配，尝试下一个来源"
-      return 1
-    fi
-    echo "  $source 下载、checksums.txt 与版本校验通过：$(mib "$((size/1024))")"
+    binsha=$(tar -xzOf "$work/package" npc | sha256sum | awk 'NR==1 {print $1}')
+    printf '%s\n' "$binsha" | grep -Eq '^[0-9a-f]{64}$' ||
+      { rm -f "$work/package"; echo "  $source 包内 npc 校验失败，尝试下一个来源"; return 1; }
+    echo "  $source 下载、校验清单与压缩包摘要通过：$(mib "$((npc_size/1024))")"
     return 0
   }
   fetched=0
@@ -353,14 +344,8 @@ main() {
     if download_source "$prefix" "$name"; then fetched=1; break; fi
   done
   [ "$fetched" = 1 ] || fail '所有下载源均失败'
-  bytes=$(wc -c < "$work/npc-check" | tr -d ' ')
+  bytes=$npc_size
   binary_kib=$(((bytes + 1023) / 1024))
-  if [ "$mode" = check ]; then
-    space "$dir" "$((binary_kib + 5120))"
-    echo '[通过] 下载、空间和程序校验通过，未安装'
-    exit 0
-  fi
-  binsha=$(hash "$work/npc-check")
   shared=
   for folder in "$home"/*; do
     id=${folder##*/}
@@ -369,7 +354,9 @@ main() {
     read -r signature origin service_hash run_hash < "$folder/owner" || continue
     if [ "$signature" = "nps-router-v2:$id" ] &&
        { [ "$ref" = "$origin" ] || [ -z "$ref" ]; } &&
-       regular "$folder/npc" && cmp -s "$work/npc-check" "$folder/npc"; then
+       regular "$folder/npc" &&
+       [ "$(wc -c < "$folder/npc" | tr -d ' ')" -eq "$bytes" ] &&
+       [ "$(hash "$folder/npc")" = "$binsha" ]; then
       shared=$folder/npc
       break
     fi
@@ -386,14 +373,27 @@ main() {
     ln "$shared" "$stage/npc" || fail '当前分区不能复用程序'
   else
     tar -xzOf "$work/package" npc > "$stage/npc" || fail '解压失败'
-    chmod 0755 "$stage/npc"
   fi
-  [ "$(wc -c < "$stage/npc")" -eq "$bytes" ] &&
-    [ "$(hash "$stage/npc")" = "$binsha" ] || fail '二进制校验失败'
+  [ "$(wc -c < "$stage/npc")" -eq "$bytes" ] || fail '二进制大小不匹配'
+  [ "$(hash "$stage/npc")" = "$binsha" ] || fail '二进制校验失败'
+  chmod 0755 "$stage/npc"
+  # Remove the compressed package from RAM-backed /tmp before running the Go binary.
+  rm -f "$work/package"
   echo '[4/6] 程序 SHA-256 通过，验证版本'
-  version=$("$stage/npc" -version) || fail '程序运行失败'
+  if version=$("$stage/npc" -version); then
+    :
+  else
+    status=$?
+    [ "$status" -ne 137 ] ||
+      fail '程序版本校验被系统终止（可能是路由器可用内存不足）'
+    fail '程序运行失败'
+  fi
   printf '%s\n' "$version" | grep -Fx "Version: $release" || fail '程序版本不匹配'
   printf '%s\n' "$version" | grep '^Core version:' || :
+  if [ "$mode" = check ]; then
+    echo '[通过] 下载、校验清单、摘要和程序版本检查通过，未安装'
+    exit 0
+  fi
   space "$dir" 5120
   if [ "$attach" = 1 ]; then
     echo '[5/6] 使用已输入的 server、vkey、client-id；不领取配置，不创建客户端'

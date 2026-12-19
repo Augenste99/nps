@@ -15,7 +15,7 @@
 
 仅在手动运行 `Fork sync and release` 时检查上游正式版，不定时同步。上游工作流和 `.github/fork` 不自动合入，需人工复核。首次发布后检查两个包的可见性，未登录拉取需要公开包。
 
-**批量部署：** 历史码与普通 Linux 使用原版 Bash 模板，依赖 Fork 的 Releases。路由器请新建「路由器（OpenWrt）」类型的部署码。路由器独立模板 `web/controllers/deploy_router.sh` 按服务端当前发布的 `v{VERSION}` 和设备架构派生对应资产：K3（FanchmWrt `bcm53xx/generic` / `arm_cortex-a9`）下载 `linux_arm_v7_client.tar.gz`，RM2100（FanchmWrt `ramips/mt7621` / `mipsel_24kc`）下载 `linux_mipsle_client.tar.gz`，AX6S（FanchmWrt `mediatek/mt7622` / `aarch64_cortex-a53`）下载 `linux_arm64_client.tar.gz`。原厂 RM2100 2.0.23 继续使用 `/data` 分区和 `linux_mipsle_client.tar.gz`。先尝试 GitHub 直连，失败或校验不通过时依次回退 `gh-proxy.com`、`ghproxy.net`。脚本同时读取对应 Release 的 `checksums.txt`，校验压缩包 SHA-256、包内 `npc` 和四段程序版本；不设置固定 19 MiB 上限，而是按实际包/二进制大小检查 `/tmp` 与目标分区剩余空间并保留 5 MiB。请仅通过可信 HTTPS 面板运行部署命令，HTTP 不能保护部署码、下发脚本或配置。
+**批量部署：** 历史码与普通 Linux 使用原版 Bash 模板，依赖 Fork 的 Releases。路由器请新建「路由器（OpenWrt）」类型的部署码。路由器独立模板 `web/controllers/deploy_router.sh` 按服务端当前发布的 `v{VERSION}` 和设备架构派生对应资产：K3（FanchmWrt `bcm53xx/generic` / `arm_cortex-a9`）下载 `linux_arm_v7_client.tar.gz`，RM2100（FanchmWrt `ramips/mt7621` / `mipsel_24kc`）下载 `linux_mipsle_client.tar.gz`，AX6S（FanchmWrt `mediatek/mt7622` / `aarch64_cortex-a53`）下载 `linux_arm64_client.tar.gz`。原厂 RM2100 2.0.23 继续使用 `/data` 分区和 `linux_mipsle_client.tar.gz`。先尝试 GitHub 直连，失败或校验不通过时依次回退 `gh-proxy.com`、`ghproxy.net`。脚本同时读取对应 Release 的 `checksums.txt`，校验压缩包 SHA-256、包内 `npc` 摘要和四段程序版本；不设置固定 19 MiB 上限，而是按实际包/二进制大小检查 `/tmp` 与目标分区剩余空间并保留 5 MiB。压缩包只暂存在 `/tmp`，`npc` 先流式校验再解压到目标分区的暂存目录；校验程序版本前先删除 `/tmp` 中的压缩包，避免原厂 RM2100 的 121 MiB 内存因 tmpfs 同时持有压缩包和程序触发 `SIGKILL`。请仅通过可信 HTTPS 面板运行部署命令，HTTP 不能保护部署码、下发脚本或配置。
 
 ### 路由器命令
 
