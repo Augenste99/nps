@@ -545,7 +545,7 @@ mainLoop:
 				Hostname:   s.instanceHost,
 				OS:         runtime.GOOS,
 				Arch:       runtime.GOARCH,
-				Version:    version.VERSION,
+				Version:    version.ProductVersion(),
 				StartedAt:  s.instanceStart.Format(time.RFC3339),
 			}
 			identity.Updater, identity.UpdateResult = s.updateIdentity()

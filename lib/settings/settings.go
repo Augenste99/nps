@@ -560,7 +560,7 @@ func (m *Manager) removeManagedKeysFromFile(ini StartupINI) error {
 	if !changed {
 		return nil
 	}
-	backup := m.confPath + ".pre-settings.bak." + version.VERSION + "." + time.Now().Format("20060102-150405")
+	backup := m.confPath + ".pre-settings.bak." + version.ProductVersion() + "." + time.Now().Format("20060102-150405")
 	if err := os.WriteFile(backup, []byte(ini.Content), 0o600); err != nil {
 		return fmt.Errorf("备份 nps.conf 失败: %w", err)
 	}

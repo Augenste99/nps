@@ -361,7 +361,7 @@ func (self *LoginController) Index() {
 	// state instead of making the feature appear to be missing entirely.
 	self.Data["ip_register_enabled"] = true
 	self.Data["ip_registration_configured"] = ipRegistrationConfigured()
-	self.Data["version"] = version.VERSION
+	self.Data["version"] = version.ProductVersion()
 	self.TplName = "login/index.html"
 }
 
@@ -374,7 +374,7 @@ func (self *LoginController) IPRegister() {
 	if self.Ctx.Request.Method == http.MethodGet {
 		visitorIP, visitorSource := requestVisitorIPDetails(self.Ctx.Request)
 		self.Data["web_base_url"] = webBaseURL
-		self.Data["version"] = version.VERSION
+		self.Data["version"] = version.ProductVersion()
 		self.Data["ip"] = visitorIP
 		self.Data["ip_source"] = visitorSource
 		self.Data["ip_proxy_warning"] = isProxyVisibleIP(visitorIP)
@@ -1193,7 +1193,7 @@ func (self *LoginController) Register() {
 			return
 		}
 		self.Data["web_base_url"] = webBaseURL
-		self.Data["version"] = version.VERSION
+		self.Data["version"] = version.ProductVersion()
 		self.Data["public_key"], _ = crypt.GetRSAPublicKeyPEM()
 		self.Data["captcha_open"] = registrationCaptchaEnabled()
 		self.Data["email_verify"] = registrationEmailVerifyEnabled()

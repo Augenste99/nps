@@ -200,7 +200,7 @@ func TestNpsPanelHealthUsesLoopbackBasePathAndVersion(t *testing.T) {
 		if basePath != "/nps" || requestPort != "18081" {
 			t.Fatalf("basePath/port = %q/%q", basePath, requestPort)
 		}
-		body := `{"version":"` + version.VERSION + `"}`
+		body := `{"version":"` + version.ProductVersion() + `"}`
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
 	}
 	if err := verifyNpsPanelHealth(runPath, nil, ""); err != nil {
@@ -228,7 +228,7 @@ func TestNpsPanelHealthUsesServiceWebIPOverride(t *testing.T) {
 		if scheme != "https" || host != "::1" || basePath != "/from-config" {
 			t.Fatalf("scheme/host/base = %q/%q/%q", scheme, host, basePath)
 		}
-		body := `{"version":"` + version.VERSION + `"}`
+		body := `{"version":"` + version.ProductVersion() + `"}`
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
 	}
 	if err := verifyNpsPanelHealth(runPath, []string{

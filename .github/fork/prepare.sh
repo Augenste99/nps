@@ -2,23 +2,28 @@
 set -euo pipefail
 
 fail() { printf '::error::%s\n' "$*" >&2; exit 1; }
+source .github/fork/version-lib.sh
 upstream=ZiDuNet/nps
 [[ ${GITHUB_REPOSITORY,,} != zidunet/nps && $GITHUB_REPOSITORY =~ ^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$ ]] || fail "Run on your fork only"
 [[ $(git rev-parse HEAD) == "$GITHUB_SHA" ]] || fail "Wrong starting revision"
-tag=$(gh api "repos/$upstream/releases/latest" --jq '.tag_name')
-[[ $tag =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || fail "Not a stable release: $tag"
-echo "Upstream: $tag"
-releases=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft == false) | .tag_name')
-if grep -Fxq "$tag" <<<"$releases"; then
-  echo "$tag already published. Nothing to do."
-  exit 0
+upstream_tag=$(release_upstream_base "$upstream") || fail "No stable upstream release found"
+release_stable_version_valid "$upstream_tag" || fail "Not a stable upstream release: $upstream_tag"
+base_version=${upstream_tag#v}
+echo "Upstream: $upstream_tag"
+mapfile -t releases < <(
+  gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate \
+    --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name'
+)
+latest=$(printf '%s\n' "${releases[@]}" | release_latest_stable)
+if [[ -n $latest && $latest != "$upstream_tag" && $latest != "$upstream_tag".* ]]; then
+  if [[ $(printf '%s\n%s\n' "$latest" "$upstream_tag" | sort -V | tail -1) == "$latest" ]]; then
+    fail "Refusing downgrade from $latest to upstream $upstream_tag"
+  fi
 fi
-latest=$(printf '%s\n' "$releases" "$tag" | grep -Ex 'v[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -1)
-[[ "$latest" == "$tag" ]] || fail "Refusing downgrade from $latest to $tag"
 
 # Fetch into a private ref: an upstream tag must never replace a fork tag.
 git fetch --no-tags "https://github.com/$upstream.git" \
-  "refs/tags/$tag:refs/remotes/zidunet/release" \
+  "refs/tags/$upstream_tag:refs/remotes/zidunet/release" \
   "refs/heads/master:refs/remotes/zidunet/master"
 src=$(git rev-parse 'refs/remotes/zidunet/release^{commit}')
 git merge-base --is-ancestor "$src" refs/remotes/zidunet/master || fail "Tag is not on upstream master"
@@ -41,15 +46,27 @@ if ! git merge-base --is-ancestor "$src" HEAD; then
   [[ -z $(git ls-files -u) ]] || fail "Merge conflict. Resolve manually on master; no ref has been pushed."
 fi
 
-file=lib/version/version.go
-grep -Fxq "const VERSION = \"${tag#v}\"" "$file" || fail "Product version does not match $tag"
-if grep -Fxq 'const GitHubRepository = "ZiDuNet/nps"' "$file"; then
-  sed -i "s|^const GitHubRepository = \"ZiDuNet/nps\"$|const GitHubRepository = \"$GITHUB_REPOSITORY\"|" "$file"
-  git add -- "$file"
+upstream_file=lib/version/version.go
+grep -Fxq "const VERSION = \"$base_version\"" "$upstream_file" || fail "Product base does not match $upstream_tag"
+if grep -Fxq 'const GitHubRepository = "ZiDuNet/nps"' "$upstream_file"; then
+  sed -i "s|^const GitHubRepository = \"ZiDuNet/nps\"$|const GitHubRepository = \"$GITHUB_REPOSITORY\"|" "$upstream_file"
+  git add -- "$upstream_file"
 fi
-grep -Fxq "const GitHubRepository = \"$GITHUB_REPOSITORY\"" "$file" || fail "Unexpected download repository"
+grep -Fxq "const GitHubRepository = \"$GITHUB_REPOSITORY\"" "$upstream_file" || fail "Unexpected download repository"
+
+fork_file=lib/version/fork_release.go
+[[ -f $fork_file ]] || fail "Missing release version file"
+head_release=$(sed -nE 's/^const ForkVersion = "([^"]*)"$/\1/p' "$fork_file" | head -n1)
+fork_version=$(release_resume_version "$base_version" "$head_release" "${releases[@]}")
+release_version_valid "v$fork_version" || fail "Invalid fork release version: $fork_version"
+if [[ -n $head_release && $head_release != "$fork_version" && $head_release != "$base_version".* ]]; then
+  echo "Advancing prepared fork version: $head_release -> $fork_version"
+fi
+tag="v$fork_version"
+release_write_fork_version "$fork_file" "$fork_version" || fail "Could not write release version"
+git add -- "$upstream_file" "$fork_file"
 if git rev-parse --verify -q MERGE_HEAD >/dev/null || ! git diff --cached --quiet; then
-  git commit -m "Merge $upstream $tag ($src) and use $GITHUB_REPOSITORY for releases"
+  git commit -m "Merge $upstream $upstream_tag ($src) and prepare $tag"
 fi
 sha=$(git rev-parse HEAD)
 if git show-ref --verify --quiet "refs/tags/$tag" && [[ $(git rev-parse "$tag^{commit}") != "$sha" ]]; then
@@ -63,5 +80,7 @@ if [[ $sha == "$GITHUB_SHA" ]]; then
 else
   git bundle create "$bundle" HEAD "^$GITHUB_SHA"
 fi
-printf 'tag=%s\nsha=%s\nupstream=%s\n' "$tag" "$sha" "$src" >> "$GITHUB_OUTPUT"
-printf 'Upstream `%s` (`%s`) → fork `%s` (Go %s)\n' "$tag" "$src" "$sha" "$GO_VERSION" >> "$GITHUB_STEP_SUMMARY"
+printf 'tag=%s\nversion=%s\nbase=%s\nsha=%s\nupstream=%s\nupstream_tag=%s\n' \
+  "$tag" "$fork_version" "$base_version" "$sha" "$src" "$upstream_tag" >> "$GITHUB_OUTPUT"
+printf 'Upstream `%s` (`%s`) → fork `%s` (Go %s)\n' \
+  "$upstream_tag" "$src" "$tag" "$GO_VERSION" >> "$GITHUB_STEP_SUMMARY"

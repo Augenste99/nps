@@ -91,7 +91,7 @@ func startFileShare(dialer fileShareDialer, vkey string, spec file.FileTaskSpec,
 	if err != nil {
 		return err
 	}
-	if version.SupportsKeyedFiles(version.VERSION) {
+	if version.SupportsKeyedFiles(version.ProductVersion()) {
 		key := file.FileAccessKey(vkey, spec.LocalPath, spec.StripPre)
 		if key == "" {
 			_ = remoteConn.Close()

@@ -423,7 +423,7 @@ func writeMigrationReportWithArchive(runPath string, sqlite *store.Store, db *Db
 	report := migrationReport{
 		Schema:          "nps-sqlite-migration-v1",
 		Status:          "success",
-		Version:         version.VERSION,
+		Version:         version.ProductVersion(),
 		MigratedAt:      time.Now().Format(time.RFC3339),
 		BackupDirectory: backupDir,
 	}
@@ -581,7 +581,7 @@ func importSQLiteFromMemory(db *DbUtils, sqlite *store.Store, extraMeta map[stri
 		"schema_version":      fmt.Sprint(store.SchemaVersion),
 		"migrated_from":       "json-gateway",
 		"migration_completed": "1",
-		"nps_version":         version.VERSION,
+		"nps_version":         version.ProductVersion(),
 		"migrated_at":         time.Now().Format(time.RFC3339),
 	}
 	for key, value := range db.JsonDb.idHighWaterMeta() {
@@ -1189,7 +1189,7 @@ func archiveJSONDataFiles(runPath string) error {
 		if !common.FileExists(path) {
 			continue
 		}
-		target := path + ".bak." + version.VERSION
+		target := path + ".bak." + version.ProductVersion()
 		if err := os.Rename(path, target); err != nil {
 			return err
 		}
@@ -1312,7 +1312,7 @@ func exportSQLiteToJSONStaging(runPath, outputDir string) error {
 		Schema:     "nps-sqlite-export-v1",
 		Status:     "success",
 		Direction:  "sqlite_to_json",
-		Version:    version.VERSION,
+		Version:    version.ProductVersion(),
 		MigratedAt: time.Now().Format(time.RFC3339),
 		Counts: migrationReportCounts{
 			Clients:       len(entities[store.KindClient]),

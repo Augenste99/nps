@@ -191,7 +191,7 @@ func fetchLatestVersion() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if _, err := version.Compare(version.VERSION, rl.TagName); err != nil {
+	if _, err := version.Compare(version.ProductVersion(), rl.TagName); err != nil {
 		return "", fmt.Errorf("最新 Release 标签 %q 无效: %w", rl.TagName, err)
 	}
 	return rl.TagName, nil
@@ -205,7 +205,7 @@ func LatestVersion() (string, error) {
 }
 
 func updateAvailable(latest string) (bool, error) {
-	comparison, err := version.Compare(version.VERSION, latest)
+	comparison, err := version.Compare(version.ProductVersion(), latest)
 	if err != nil {
 		return false, fmt.Errorf("最新 Release 标签 %q 无效: %w", latest, err)
 	}
@@ -344,8 +344,12 @@ func npcUpdateTargets() ([]string, error) {
 }
 
 type release struct {
-	TagName string         `json:"tag_name"`
-	Assets  []releaseAsset `json:"assets"`
+	Draft       bool           `json:"draft"`
+	Prerelease  bool           `json:"prerelease"`
+	TagName     string         `json:"tag_name"`
+	Body        string         `json:"body"`
+	PublishedAt string         `json:"published_at"`
+	Assets      []releaseAsset `json:"assets"`
 }
 
 type releaseAsset struct {
@@ -353,8 +357,23 @@ type releaseAsset struct {
 	BrowserDownloadURL string `json:"browser_download_url"`
 }
 
+// PublishedRelease is public release metadata shared by CLI and GUI updaters.
+// Only formal, numeric releases are returned by FetchLatestPublishedRelease.
+type PublishedRelease struct {
+	TagName     string                  `json:"tag_name"`
+	Body        string                  `json:"body"`
+	PublishedAt string                  `json:"published_at"`
+	Assets      []PublishedReleaseAsset `json:"assets"`
+}
+
+type PublishedReleaseAsset struct {
+	Name               string `json:"name"`
+	BrowserDownloadURL string `json:"browser_download_url"`
+}
+
 const (
-	latestReleaseAPI = "https://api.github.com/repos/" + version.GitHubRepository + "/releases/latest"
+	releaseListAPI   = "https://api.github.com/repos/" + version.GitHubRepository + "/releases?per_page=100"
+	releaseTagsAPI   = "https://api.github.com/repos/" + version.GitHubRepository + "/releases/tags/"
 	updaterUserAgent = "nps-updater"
 )
 
@@ -367,17 +386,115 @@ var releaseHTTPClient = &http.Client{Timeout: 30 * time.Second}
 var npcUpdateMu sync.Mutex
 
 func fetchLatestRelease() (*release, error) {
-	return fetchRelease("", nil)
+	return fetchLatestReleaseWithClient(nil)
+}
+
+// FetchLatestPublishedRelease returns the numerically greatest formal 3- or
+// 4-part release without downloading any assets.
+func FetchLatestPublishedRelease(client *http.Client) (*PublishedRelease, error) {
+	rl, err := fetchLatestReleaseWithClient(client)
+	if err != nil {
+		return nil, err
+	}
+	return publicRelease(rl), nil
+}
+
+// FetchPublishedRelease returns metadata for an exact numeric release tag.
+func FetchPublishedRelease(tag string, client *http.Client) (*PublishedRelease, error) {
+	rl, err := fetchRelease(tag, client)
+	if err != nil {
+		return nil, err
+	}
+	return publicRelease(rl), nil
+}
+
+func publicRelease(rl *release) *PublishedRelease {
+	result := &PublishedRelease{
+		TagName:     rl.TagName,
+		Body:        rl.Body,
+		PublishedAt: rl.PublishedAt,
+	}
+	for i := range rl.Assets {
+		result.Assets = append(result.Assets, PublishedReleaseAsset{
+			Name:               rl.Assets[i].Name,
+			BrowserDownloadURL: rl.Assets[i].BrowserDownloadURL,
+		})
+	}
+	return result
+}
+
+// GitHub's /releases/latest endpoint follows publication time, not numeric
+// version order. Four-part fork releases such as 1.1.61.10 must be selected by
+// the shared version comparator so publication timing or a lexicographic sort
+// cannot pick an older build.
+func fetchLatestReleaseWithClient(client *http.Client) (*release, error) {
+	if client == nil {
+		client = releaseHTTPClient
+	}
+	endpoint := releaseListAPI
+	var best *release
+	bestRank := ""
+	for page := 0; page < 10; page++ {
+		req, err := http.NewRequest(http.MethodGet, endpoint, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Accept", "application/vnd.github+json")
+		req.Header.Set("User-Agent", updaterUserAgent)
+
+		resp, err := client.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		if resp.StatusCode != http.StatusOK {
+			_ = resp.Body.Close()
+			if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests {
+				return nil, fmt.Errorf("获取版本信息失败：GitHub API 限流（HTTP %d），请稍后重试", resp.StatusCode)
+			}
+			return nil, fmt.Errorf("获取版本信息失败: HTTP %d", resp.StatusCode)
+		}
+		var batch []release
+		decodeErr := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&batch)
+		next, _ := nextReleasePageLink(resp.Header.Get("Link"))
+		_ = resp.Body.Close()
+		if decodeErr != nil {
+			return nil, decodeErr
+		}
+		for i := range batch {
+			candidate := &batch[i]
+			if candidate.Draft || candidate.Prerelease || candidate.TagName == "" {
+				continue
+			}
+			if _, err := version.Compare(candidate.TagName, candidate.TagName); err != nil {
+				continue
+			}
+			if best == nil {
+				best, bestRank = candidate, candidate.TagName
+				continue
+			}
+			if cmp, _ := version.Compare(candidate.TagName, bestRank); cmp > 0 {
+				best, bestRank = candidate, candidate.TagName
+			}
+		}
+		if next == "" {
+			break
+		}
+		endpoint = next
+	}
+	if best == nil {
+		return nil, errors.New("无法解析最新版本号")
+	}
+	return best, nil
 }
 
 func fetchRelease(tag string, client *http.Client) (*release, error) {
-	endpoint := latestReleaseAPI
-	if tag != "" {
-		if _, err := version.Compare(tag, tag); err != nil {
-			return nil, err
-		}
-		endpoint = strings.TrimSuffix(latestReleaseAPI, "latest") + "tags/v" + strings.TrimPrefix(tag, "v")
+	if tag == "" {
+		return fetchLatestReleaseWithClient(client)
 	}
+	if _, err := version.Compare(tag, tag); err != nil {
+		return nil, err
+	}
+	endpoint := releaseTagsAPI + "v" + strings.TrimPrefix(tag, "v")
 	if client == nil {
 		client = releaseHTTPClient
 	}
@@ -407,12 +524,25 @@ func fetchRelease(tag string, client *http.Client) (*release, error) {
 	if rl.TagName == "" {
 		return nil, errors.New("无法解析最新版本号")
 	}
-	if tag != "" {
-		if cmp, err := version.Compare(rl.TagName, tag); err != nil || cmp != 0 {
-			return nil, errors.New("Release 与指定升级版本不符")
-		}
+	if cmp, err := version.Compare(rl.TagName, tag); err != nil || cmp != 0 {
+		return nil, errors.New("Release 与指定升级版本不符")
 	}
 	return rl, nil
+}
+
+func nextReleasePageLink(header string) (string, bool) {
+	for _, part := range strings.Split(header, ",") {
+		for _, item := range strings.Split(part, ";") {
+			value := strings.TrimSpace(item)
+			if !strings.HasPrefix(value, "<") || !strings.Contains(value, ">") {
+				continue
+			}
+			if strings.Contains(part, `rel="next"`) {
+				return strings.TrimSuffix(strings.TrimPrefix(value, "<"), ">"), true
+			}
+		}
+	}
+	return "", false
 }
 
 func releaseAssetName(goos, goarch, bin string) string {
@@ -482,7 +612,7 @@ func downloadAndUnpack(bin, unpackPath string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if _, err := version.Compare(version.VERSION, rl.TagName); err != nil {
+	if _, err := version.Compare(version.ProductVersion(), rl.TagName); err != nil {
 		return "", fmt.Errorf("最新 Release 标签 %q 无效: %w", rl.TagName, err)
 	}
 	return downloadAndUnpackRelease(rl, bin, unpackPath)

@@ -610,7 +610,7 @@ func (h *deployHandler) serveClaim(w http.ResponseWriter, r *http.Request, code 
 		TLS:            endpoint.TLS,
 		TLSServerName:  endpoint.TLSServerName,
 		TLSFingerprint: fingerprint,
-		DownloadBase:   fmt.Sprintf("https://github.com/%s/releases/latest/download", npsversion.GitHubRepository),
+		DownloadBase:   fmt.Sprintf("https://github.com/%s/releases/download/v%s", npsversion.GitHubRepository, npsversion.ProductVersion()),
 	})
 	auditDeployClaim(r, deployCode, client.Id, ownerID, remark, claim, nil)
 }

@@ -1264,7 +1264,7 @@ func (s *IndexController) Overview() {
 		}
 	}
 	s.Data["overview_account_name"] = accountName
-	s.Data["version"] = version.VERSION
+	s.Data["version"] = version.ProductVersion()
 	s.Layout = ""
 	if s.IsAdmin() {
 		s.TplName = "index/overview-admin.html"

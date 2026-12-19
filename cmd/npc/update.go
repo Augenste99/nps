@@ -50,8 +50,8 @@ func npcReceiptPath() string { exe, _ := npcExecutable(); return exe + ".update-
 
 func loadNpcUpdateReceipt() {
 	exe, _ := npcExecutable()
-	install.FinalizeExecUpdateReceipt(npcReceiptPath(), exe, version.VERSION)
-	install.AcknowledgeUpdateStartup(npcReceiptPath(), version.VERSION)
+	install.FinalizeExecUpdateReceipt(npcReceiptPath(), exe, version.ProductVersion())
+	install.AcknowledgeUpdateStartup(npcReceiptPath(), version.ProductVersion())
 	data, err := os.ReadFile(npcReceiptPath())
 	if err != nil {
 		return
@@ -273,7 +273,7 @@ func updateNpcManuallyFrom(force bool, input io.Reader) error {
 	for target, items := range targets {
 		if !force {
 			if target == self {
-				if cmp, err := version.Compare(version.VERSION, pkg.Version); err == nil && cmp > 0 {
+				if cmp, err := version.Compare(version.ProductVersion(), pkg.Version); err == nil && cmp > 0 {
 					continue
 				}
 			}

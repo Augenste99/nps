@@ -32,21 +32,31 @@ platform="$(detect_platform)"
 asset="npsctl_${platform}"
 if [[ "$platform" == windows_* ]]; then asset="${asset}.exe"; fi
 
-urls=(
-    "https://github.com/${REPO}/releases/${VERSION}/download/${asset}"
-    "https://ghproxy.cn/https://github.com/${REPO}/releases/${VERSION}/download/${asset}"
-    "https://mirror.ghproxy.com/https://github.com/${REPO}/releases/${VERSION}/download/${asset}"
-)
-
 mkdir -p "$INSTALL_DIR"
 tmp="$(mktemp)"
 downloaded=0
-for url in "${urls[@]}"; do
-    if curl -fsSL --connect-timeout 10 --retry 2 "$url" -o "$tmp"; then
+if [[ -n ${NPSCTL_URL:-} ]]; then
+    if curl -fsSL --connect-timeout 10 --max-time 300 --retry 2 "$NPSCTL_URL" -o "$tmp"; then
         downloaded=1
-        break
     fi
-done
+else
+    for prefix in "" "https://gh-proxy.com/" "https://ghproxy.net/"; do
+        url="${prefix}https://github.com/${REPO}/releases/${VERSION}/download/${asset}"
+        source_name=${prefix:-GitHub 直连}
+        printf '检测下载源：%s\n' "$source_name"
+        probe_status="$(curl -fsSL --connect-timeout 5 --max-time 15 -r 0-0 -o /dev/null -w '%{http_code}' "$url" 2>/dev/null || true)"
+        if [[ $probe_status != 200 && $probe_status != 206 ]]; then
+            printf '下载源不可用：%s\n' "$source_name" >&2
+            continue
+        fi
+        rm -f "$tmp"
+        if curl -fsSL --connect-timeout 10 --max-time 300 --retry 2 "$url" -o "$tmp"; then
+            downloaded=1
+            break
+        fi
+        rm -f "$tmp"
+    done
+fi
 if [[ "$downloaded" != "1" ]]; then
     echo "下载 npsctl 失败，请手动从 GitHub Releases 下载并放入 PATH。" >&2
     rm -f "$tmp"

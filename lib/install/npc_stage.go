@@ -38,7 +38,7 @@ func PrepareNpcUpdate(targetVersion string, force bool, client *http.Client, rep
 	if err != nil {
 		return nil, fmt.Errorf("获取版本信息失败：%w", err)
 	}
-	comparison, err := version.Compare(version.VERSION, rl.TagName)
+	comparison, err := version.Compare(version.ProductVersion(), rl.TagName)
 	if err != nil {
 		return nil, err
 	}

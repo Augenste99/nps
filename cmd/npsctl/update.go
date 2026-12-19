@@ -15,28 +15,21 @@ import (
 	"strings"
 	"time"
 
+	"ehang.io/nps/lib/install"
 	"ehang.io/nps/lib/version"
 )
 
 const (
 	selfUpdateCommand   = "__self-update"
 	selfUpdateInterval  = 24 * time.Hour
-	selfUpdateRepo      = version.GitHubRepository
 	selfUpdateStateName = "npsctl-update.json"
-	selfUpdateCheckAPI  = "https://api.github.com/repos/" + selfUpdateRepo + "/releases/latest"
 )
 
 type selfUpdateState struct {
 	LastCheck int64 `json:"last_check"`
 }
 
-type githubRelease struct {
-	TagName string `json:"tag_name"`
-	Assets  []struct {
-		Name string `json:"name"`
-		URL  string `json:"browser_download_url"`
-	} `json:"assets"`
-}
+type githubRelease = install.PublishedRelease
 
 // maybeScheduleSelfUpdate starts a detached best-effort updater. It must never
 // block, fail or change the exit code of the command the user actually ran.
@@ -120,7 +113,7 @@ func selfUpdateAssetName() (string, bool) {
 // install directory must never affect the user's command.
 func runSelfUpdate() (string, error) {
 	markSelfUpdateChecked()
-	if strings.TrimSpace(version.VERSION) == "" {
+	if strings.TrimSpace(version.ProductVersion()) == "" {
 		return "", errors.New("unknown local version")
 	}
 	assetName, ok := selfUpdateAssetName()
@@ -131,7 +124,7 @@ func runSelfUpdate() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	comparison, err := version.Compare(release.TagName, version.VERSION)
+	comparison, err := version.Compare(release.TagName, version.ProductVersion())
 	if err != nil || comparison <= 0 {
 		return "", nil
 	}
@@ -139,9 +132,9 @@ func runSelfUpdate() (string, error) {
 	for _, asset := range release.Assets {
 		switch asset.Name {
 		case assetName:
-			assetURL = asset.URL
+			assetURL = asset.BrowserDownloadURL
 		case "checksums.txt":
-			checksumURL = asset.URL
+			checksumURL = asset.BrowserDownloadURL
 		}
 	}
 	if assetURL == "" || checksumURL == "" {
@@ -172,28 +165,7 @@ func runSelfUpdate() (string, error) {
 
 func fetchLatestRelease() (*githubRelease, error) {
 	client := &http.Client{Timeout: 15 * time.Second}
-	req, err := http.NewRequest(http.MethodGet, selfUpdateCheckAPI, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "npsctl/"+version.VERSION)
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("release lookup failed: HTTP %d", resp.StatusCode)
-	}
-	var release githubRelease
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&release); err != nil {
-		return nil, err
-	}
-	if strings.TrimSpace(release.TagName) == "" {
-		return nil, errors.New("release tag missing")
-	}
-	return &release, nil
+	return install.FetchLatestPublishedRelease(client)
 }
 
 func fetchChecksum(url, assetName string) (string, error) {
@@ -220,7 +192,7 @@ func downloadFile(url string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "npsctl/"+version.VERSION)
+	req.Header.Set("User-Agent", "npsctl/"+version.ProductVersion())
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
@@ -271,7 +243,7 @@ func selfUpdateCommandRun(out io.Writer) error {
 	case err != nil:
 		fmt.Fprintln(out, "自更新检查失败（不影响当前操作）:", err)
 	case latest == "":
-		fmt.Fprintln(out, "已是最新版本", version.VERSION)
+		fmt.Fprintln(out, "已是最新版本", version.ProductVersion())
 	default:
 		fmt.Fprintf(out, "已更新到 %s（下次运行生效）\n", latest)
 	}

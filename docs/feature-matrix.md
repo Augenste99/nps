@@ -27,7 +27,7 @@
 | SQLite 数据底座 | 客户端、用户、隧道、Host、全局参数和运行期业务配置写入 `conf/nps.db`；WAL、单进程锁、迁移报告、JSON 网关和回滚导出 | NPC 协议不变；1.1.52+ 直接自动迁移旧 JSON，已发布的 1.1.49 至 1.1.51 首次从 JSON 建库仍需网关 | 停服备份整个 `conf`；级联删除和平台域名证书更新使用事务；详见 [SQLite 存储](server/sqlite-storage.md) |
 | Web 配置维护 | 管理员按用途切换全局参数与六个服务端配置 Tab；业务设置写 SQLite，启动项写 `nps.conf`，卡片标明来源与生效方式 | 不影响旧 API | 前五项只展示 SQLite 业务设置；`nps.conf` 启动项集中启动参数、完整源码及兼容/自定义字段；敏感值脱敏，未知字段只读保留 |
 | 对外 API | 新集成使用 `/api/v1`，统一响应信封、JSON 请求体、有界分页和 `request_id`；管理员签名与普通用户 Bearer Token 分离 | 旧 `/auth/*`、`/client/*`、`/index/*`、`/user/*`、`/global/*` 路径与返回格式保持不变 | 普通用户仅能访问授权客户端资源，管理员资源要求管理员凭据；接口不接受浏览器 Session |
-| 发布与镜像 | 只有 `vX.Y.Z` 标签触发正式 Release、文档部署和 Docker 推送；同时推送版本号与 `latest` | 普通代码推送仅执行 CI | `latest` 始终指向最近一次正式发布，不代表任意 master 提交 |
+| 发布与镜像 | Fork 版本采用 `vX.Y.Z.N`（上游基线 + Fork 发布序号），生成同版本的 NPS/NPC、GHCR 镜像和 GitHub Release；同时推送 `latest` | 普通代码推送仅执行 CI | 同一上游基线内 `N` 按整数递增，新上游基线从 `.1` 开始；`latest` 始终指向最近一次正式发布，不代表任意 master 提交 |
 
 ## 设计差异与保留策略
 
@@ -51,4 +51,4 @@ cd docs && npm run docs:build
 git diff --check
 ```
 
-验证通过后，再创建与 `lib/version.VERSION` 完全一致的 `vX.Y.Z` 标签触发正式发布。
+验证通过后，在 `master` 手动运行 `Fork sync and release`；`prepare.sh` 会从上游正式版基线和已有 Fork 发布计算 `vX.Y.Z.N`，写入 `lib/version/fork_release.go`，随后由发布工作流创建同版本标签、资产和镜像。

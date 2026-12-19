@@ -30,7 +30,7 @@ func main() {
 	daemon.InitDaemon("npc", common.GetRunPath(), common.GetTmpPath())
 	logs.SetLogger("store")
 	application := app.New()
-	window := application.NewWindow("Npc " + version.VERSION)
+	window := application.NewWindow("Npc " + version.ProductVersion())
 	window.SetContent(WidgetScreen())
 	window.Resize(fyne.NewSize(910, 350))
 
@@ -95,7 +95,7 @@ func makeMainTab() *fyne.Container {
 	}
 
 	return container.NewVBox(
-		widget.NewLabel("Npc "+version.VERSION),
+		widget.NewLabel("Npc "+version.ProductVersion()),
 		serverPort,
 		vKey,
 		radio,

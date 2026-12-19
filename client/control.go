@@ -126,7 +126,7 @@ func StartFromFile(path string, onKick ...func(vKey string)) {
 		logs.Warn("[配置] DNS 服务器配置无效，继续使用当前系统解析器：%v", err)
 	}
 
-	logs.Info("the version of client is %s, the core version of client is %s,tls enable is %t", version.VERSION, version.GetVersion(), cnf.CommonConfig.TlsEnable)
+	logs.Info("the version of client is %s, the core version of client is %s,tls enable is %t", version.ProductVersion(), version.GetVersion(), cnf.CommonConfig.TlsEnable)
 	if cnf.CommonConfig.NtpServer != "" {
 		interval := time.Duration(cnf.CommonConfig.NtpInterval) * time.Minute
 		if interval <= 0 {
@@ -206,7 +206,7 @@ re:
 	// Create local P2P/Secret ingress listeners with the modern manager for
 	// current NPCs. Older builds retain the historical UDP/KCP listener path.
 	var modernLocalManager *P2PManager
-	if version.SupportsModernP2P(version.VERSION) {
+	if version.SupportsModernP2P(version.ProductVersion()) {
 		crypt.EnsureTls()
 		modernLocalManager = NewP2PManager(context.Background(), cnf.CommonConfig)
 	}
@@ -354,7 +354,7 @@ func NewConnWithTLS(tp string, vkey string, server string, connType string, prox
 	if err := c.WriteLenContent([]byte(version.GetVersion())); err != nil {
 		return nil, err
 	}
-	if err := c.WriteLenContent([]byte(version.VERSION)); err != nil {
+	if err := c.WriteLenContent([]byte(version.ProductVersion())); err != nil {
 		return nil, err
 	}
 	serverHandshake, err := c.GetShortContent(32)
@@ -362,7 +362,7 @@ func NewConnWithTLS(tp string, vkey string, server string, connType string, prox
 		logs.Error(err)
 		return nil, err
 	}
-	if version.UsesSecureHandshake(version.VERSION) && bytes.Equal(serverHandshake, crypt.SecureHandshakeMarker()) {
+	if version.UsesSecureHandshake(version.ProductVersion()) && bytes.Equal(serverHandshake, crypt.SecureHandshakeMarker()) {
 		if err := c.WriteLenContent(crypt.SecureHandshakeKeyID(vkey)); err != nil {
 			return nil, fmt.Errorf("send secure client identifier: %w", err)
 		}
@@ -370,7 +370,7 @@ func NewConnWithTLS(tp string, vkey string, server string, connType string, prox
 		if err != nil {
 			return nil, fmt.Errorf("read secure server challenge: %w", err)
 		}
-		payload, err := crypt.SecureHandshakeClientPayload(vkey, version.GetVersion(), version.VERSION, common.TimeNow().Unix(), challenge)
+		payload, err := crypt.SecureHandshakeClientPayload(vkey, version.GetVersion(), version.ProductVersion(), common.TimeNow().Unix(), challenge)
 		if err != nil {
 			return nil, err
 		}
@@ -389,7 +389,7 @@ func NewConnWithTLS(tp string, vkey string, server string, connType string, prox
 		if err := crypt.VerifySecureHandshakeServerProof(vkey, payload, challenge, serverProof); err != nil {
 			return nil, err
 		}
-		if version.SupportsModernP2P(version.VERSION) {
+		if version.SupportsModernP2P(version.ProductVersion()) {
 			fingerprint, err := c.GetShortLenContent()
 			if err != nil {
 				return nil, fmt.Errorf("read Bridge certificate fingerprint: %w", err)

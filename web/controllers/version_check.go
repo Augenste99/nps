@@ -109,16 +109,19 @@ func versionCheckPayload() map[string]interface{} {
 	latest, checkedAt, errMsg := cachedLatestRelease()
 	result := map[string]interface{}{
 		"status":     1,
-		"current":    npsversion.VERSION,
+		"current":    npsversion.ProductVersion(),
 		"latest":     latest,
 		"checked_at": checkedAt.Unix(),
 		"repository": npsversion.GitHubRepository,
+	}
+	if latest != "" {
+		result["release_url"] = "https://github.com/" + npsversion.GitHubRepository + "/releases/tag/" + latest
 	}
 	if errMsg != "" {
 		result["check_error"] = errMsg
 	}
 	if latest != "" {
-		if comparison, err := npsversion.Compare(npsversion.VERSION, latest); err == nil {
+		if comparison, err := npsversion.Compare(npsversion.ProductVersion(), latest); err == nil {
 			result["update_available"] = comparison < 0
 		}
 	}

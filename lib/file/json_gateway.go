@@ -294,7 +294,7 @@ func backupJSONDataFiles(runPath string) error {
 		if !common.FileExists(path) {
 			continue
 		}
-		backup := path + ".pre-gateway.bak." + version.VERSION
+		backup := path + ".pre-gateway.bak." + version.ProductVersion()
 		if common.FileExists(backup) {
 			continue
 		}
@@ -315,7 +315,7 @@ func writeJSONGatewayMarker(path string, files []string) error {
 	}
 	marker := jsonGatewayMarker{
 		Schema:     jsonGatewaySchema,
-		Version:    version.VERSION,
+		Version:    version.ProductVersion(),
 		MigratedAt: time.Now().Format(time.RFC3339),
 		Files:      files,
 	}

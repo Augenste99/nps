@@ -612,29 +612,42 @@
         function parseStableVersion(value) {
             var text = String(value || '').trim().replace(/^v/, '');
             var parts = text.split('.');
-            if (parts.length !== 3 || parts.some(function (part) { return !/^\d+$/.test(part); })) return null;
+            if ((parts.length !== 3 && parts.length !== 4) || parts.some(function (part) {
+                return !/^(0|[1-9]\d*)$/.test(part);
+            })) return null;
             return parts.map(function (part) { return parseInt(part, 10); });
         }
 
         function compareVersions(left, right) {
-            for (var index = 0; index < left.length; index++) {
-                if (left[index] !== right[index]) return left[index] < right[index] ? -1 : 1;
+            for (var index = 0; index < 4; index++) {
+                var a = left[index] || 0;
+                var b = right[index] || 0;
+                if (a !== b) return a < b ? -1 : 1;
             }
             return 0;
         }
 
         function applyLatestRelease(release) {
             if (!release || !release.latest) return;
-            if (release.update_available === false) return;
-            var current = parseStableVersion(config.version);
-            var latest = parseStableVersion(release.latest);
-            if (!current || !latest || compareVersions(current, latest) >= 0) return;
             var latestLabel = String(release.latest).trim();
             var english = typeof npsIsEnglish === 'function' && npsIsEnglish();
-            update.textContent = english ? 'New ' + latestLabel : '有新版本 ' + latestLabel;
-            update.hidden = false;
-            indicator.classList.add('is-update');
-            indicator.setAttribute('title', english ? 'A newer release is available' : '有新版本，点击查看发布说明');
+            if (release.release_url) {
+                if (typeof indicator.setAttribute === 'function') indicator.setAttribute('href', release.release_url);
+                var notes = document.getElementById('server-update-notes');
+                if (notes && typeof notes.setAttribute === 'function') notes.setAttribute('href', release.release_url);
+                else if (notes) notes.href = release.release_url;
+            }
+            var current = parseStableVersion(config.version);
+            var latest = parseStableVersion(release.latest);
+            if (release.update_available === true) {
+                if (!current || !latest || compareVersions(current, latest) >= 0) return;
+                update.textContent = english ? 'New ' + latestLabel : '有新版本 ' + latestLabel;
+                update.hidden = false;
+                indicator.classList.add('is-update');
+                if (typeof indicator.setAttribute === 'function') {
+                    indicator.setAttribute('title', english ? 'A newer release is available' : '有新版本，点击查看发布说明');
+                }
+            }
         }
 
         var basePath = String(config.web_base_url || '').replace(/\/+$/, '');

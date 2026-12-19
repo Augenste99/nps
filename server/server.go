@@ -1288,7 +1288,7 @@ func getDashboardData(allowedClientIds map[int]struct{}, isAdmin bool) map[strin
 		data["dashboardScope"] = "global"
 	}
 	data["systemInfoDisplay"] = isAdmin && beego.AppConfig.DefaultBool("system_info_display", true)
-	data["version"] = version.VERSION
+	data["version"] = version.ProductVersion()
 	clientCount := 0
 	hostCount := 0
 	tunnelCount := 0

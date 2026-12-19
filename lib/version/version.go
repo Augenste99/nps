@@ -8,6 +8,16 @@ import (
 
 const VERSION = "1.1.61"
 
+// ProductVersion returns the version embedded in the running program. Source
+// builds use VERSION, while release builds add the fork's fourth numeric
+// segment through ForkVersion in fork_release.go.
+func ProductVersion() string {
+	if ForkVersion != "" {
+		return ForkVersion
+	}
+	return VERSION
+}
+
 // SecureHandshakeMinVersion is the first NPC release that uses the secure
 // Bridge handshake. Clients at or below 1.1.28 remain on the legacy handshake
 // so that upgrading NPS does not disconnect already deployed clients.
@@ -82,15 +92,17 @@ func SupportsClientIdentity(release string) bool {
 // GitHubRepository is the canonical source for release metadata and binaries.
 const GitHubRepository = "Augenste99/nps"
 
-// Compare compares stable semantic versions such as 1.1.3 and v1.1.3.
-// It deliberately rejects branch names and prerelease tags so an updater never
-// installs an arbitrary GitHub Release such as the historical "master" release.
+// Compare compares stable numeric release versions with three or four segments,
+// such as 1.1.3, v1.1.3 and v1.1.3.10. Missing segments count as zero, so
+// 1.1.3 and 1.1.3.0 are equal and 1.1.3.10 sorts after 1.1.3.9. It deliberately
+// rejects branch names and prerelease tags so an updater never installs an
+// arbitrary GitHub Release such as the historical "master" release.
 func Compare(a, b string) (int, error) {
-	left, err := parseStableSemver(a)
+	left, err := parseStableVersion(a)
 	if err != nil {
 		return 0, err
 	}
-	right, err := parseStableSemver(b)
+	right, err := parseStableVersion(b)
 	if err != nil {
 		return 0, err
 	}
@@ -106,29 +118,54 @@ func Compare(a, b string) (int, error) {
 	return 0, nil
 }
 
-func parseStableSemver(raw string) ([3]int, error) {
+// Latest returns the greatest stable numeric tag from tags. Non-release tags
+// such as "master", drafts represented by an empty tag, prerelease labels and
+// malformed four-segment versions are ignored.
+func Latest(tags []string) (string, error) {
+	best := ""
+	for _, candidate := range tags {
+		trimmed := strings.TrimSpace(candidate)
+		if _, err := parseStableVersion(trimmed); err != nil {
+			continue
+		}
+		if best == "" {
+			best = trimmed
+			continue
+		}
+		comparison, _ := Compare(trimmed, best)
+		if comparison > 0 {
+			best = trimmed
+		}
+	}
+	if best == "" {
+		return "", fmt.Errorf("没有可用的正式 Release 版本号")
+	}
+	return best, nil
+}
+
+func parseStableVersion(raw string) ([4]int, error) {
 	value := strings.TrimPrefix(strings.TrimSpace(raw), "v")
 	parts := strings.Split(value, ".")
-	if len(parts) != 3 {
-		return [3]int{}, fmt.Errorf("版本号 %q 必须是 vX.Y.Z", raw)
+	if len(parts) != 3 && len(parts) != 4 {
+		return [4]int{}, fmt.Errorf("版本号 %q 必须是 vX.Y.Z 或 vX.Y.Z.W", raw)
 	}
 
-	var parsed [3]int
+	var parsed [4]int
 	for i, part := range parts {
 		if part == "" {
-			return [3]int{}, fmt.Errorf("版本号 %q 必须是 vX.Y.Z", raw)
+			return [4]int{}, fmt.Errorf("版本号 %q 必须是 vX.Y.Z 或 vX.Y.Z.W", raw)
 		}
 		if len(part) > 1 && part[0] == '0' {
-			return [3]int{}, fmt.Errorf("版本号 %q 不能包含前导零", raw)
+			return [4]int{}, fmt.Errorf("版本号 %q 不能包含前导零", raw)
 		}
 		for _, char := range part {
 			if char < '0' || char > '9' {
-				return [3]int{}, fmt.Errorf("版本号 %q 必须是 vX.Y.Z", raw)
+				return [4]int{}, fmt.Errorf("版本号 %q 必须是 vX.Y.Z 或 vX.Y.Z.W", raw)
 			}
 		}
 		number, err := strconv.Atoi(part)
 		if err != nil {
-			return [3]int{}, fmt.Errorf("解析版本号 %q: %w", raw, err)
+			return [4]int{}, fmt.Errorf("解析版本号 %q: %w", raw, err)
 		}
 		parsed[i] = number
 	}

@@ -548,7 +548,7 @@ func (s *ApiV1InfoController) Info() {
 		"status":      1,
 		"code":        "ok",
 		"msg":         "ok",
-		"version":     version.VERSION,
+		"version":     version.ProductVersion(),
 		"github":      version.GitHubRepository,
 		"auth":        apiV1AuthMethods(),
 		"description": "NPS 对外管理 API v1。旧 /client、/index、/user、/global、/auth 接口继续兼容。",

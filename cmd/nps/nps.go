@@ -498,7 +498,7 @@ var npsPanelHealthRequest = func(scheme, address, basePath string) (*http.Respon
 func verifyNpsPanelHealth(runPath string, serviceEnvironment []string, expectedVersion string) error {
 	expectedVersion = strings.TrimSpace(expectedVersion)
 	if expectedVersion == "" {
-		expectedVersion = version.VERSION
+		expectedVersion = version.ProductVersion()
 	}
 	ini, err := settings.ReadStartupConfig(filepath.Join(runPath, "conf", "nps.conf"), defaultNpsConf)
 	if err != nil {
@@ -576,7 +576,7 @@ func printSlogan() {
 	_ = green
 
 	fmt.Println()
-	fmt.Printf("  %s\n", yellow("NPS 内网穿透服务端 v"+version.VERSION))
+	fmt.Printf("  %s\n", yellow("NPS 内网穿透服务端 v"+version.ProductVersion()))
 	fmt.Println()
 	fmt.Println("  [1] 安装 NPS")
 	fmt.Println("  [2] 删除/卸载 NPS")
@@ -801,7 +801,7 @@ func run() error {
 
 	logs.Info("日志路径：" + *npsLogPath)
 	logs.Info("the config path is:" + common.GetRunPath())
-	logs.Info("the version of server is %s ,allow client core version to be %s,tls enable is %t", version.VERSION, version.GetVersion(), bridge.ServerTlsEnable)
+	logs.Info("the version of server is %s ,allow client core version to be %s,tls enable is %t", version.ProductVersion(), version.GetVersion(), bridge.ServerTlsEnable)
 	if err := connection.InitConnectionService(); err != nil {
 		return fmt.Errorf("initialize connection listeners: %w", err)
 	}

@@ -25,8 +25,11 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.merge.outputs.tag }}
+      version: ${{ steps.merge.outputs.version }}
+      base: ${{ steps.merge.outputs.base }}
       sha: ${{ steps.merge.outputs.sha }}
       upstream: ${{ steps.merge.outputs.upstream }}
+      upstream_tag: ${{ steps.merge.outputs.upstream_tag }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -64,6 +67,8 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: ${{ env.GO_VERSION }}
+      - name: Test release version rules
+        run: bash .github/fork/test-version.sh
       - name: Check compiler and OpenWrt installer
         run: |
           test "$(go env GOVERSION)" = "go$GO_VERSION"
@@ -111,6 +116,7 @@ jobs:
       - name: Build
         run: |
           test "$(go env GOVERSION)" = "go$GO_VERSION"
+          grep -Fxq "const ForkVersion = \"${{ needs.prepare.outputs.version }}\"" lib/version/fork_release.go
           chmod +x build.assets.sh
           ./build.assets.sh
           for archive in *_client.tar.gz *_server.tar.gz; do
@@ -159,6 +165,7 @@ jobs:
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ needs.prepare.outputs.sha }}
             org.opencontainers.image.version=${{ needs.prepare.outputs.tag }}
+            org.opencontainers.image.base.version=${{ needs.prepare.outputs.base }}
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
       - uses: actions/upload-artifact@v4
@@ -178,6 +185,9 @@ jobs:
       packages: write
     env:
       TAG: ${{ needs.prepare.outputs.tag }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      BASE_VERSION: ${{ needs.prepare.outputs.base }}
+      UPSTREAM_TAG: ${{ needs.prepare.outputs.upstream_tag }}
       SOURCE_SHA: ${{ needs.prepare.outputs.upstream }}
       CANDIDATE: ${{ needs.prepare.outputs.sha }}
     steps:

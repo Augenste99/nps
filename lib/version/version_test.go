@@ -13,6 +13,11 @@ func TestCompare(t *testing.T) {
 		{name: "patch comparison", left: "1.1.9", right: "1.1.10", want: -1},
 		{name: "minor comparison", left: "1.10.0", right: "1.2.99", want: 1},
 		{name: "major comparison", left: "1.1.3", right: "2.0.0", want: -1},
+		{name: "upstream base before fork release", left: "v1.1.61", right: "v1.1.61.1", want: -1},
+		{name: "missing fork revision is zero", left: "v1.1.61", right: "1.1.61.0", want: 0},
+		{name: "fork revisions use integers", left: "v1.1.61.9", right: "v1.1.61.10", want: -1},
+		{name: "new upstream beats old fork revision", left: "v1.1.62.1", right: "v1.1.61.99", want: 1},
+		{name: "new upstream base beats old fork revisions", left: "v1.1.62", right: "v1.1.61.99", want: 1},
 	}
 
 	for _, tt := range tests {
@@ -29,10 +34,57 @@ func TestCompare(t *testing.T) {
 }
 
 func TestCompareRejectsNonReleaseVersions(t *testing.T) {
-	for _, invalid := range []string{"master", "v1.1", "v1.1.3-rc.1", "v1.1.x", "v01.1.3", ""} {
+	for _, invalid := range []string{"master", "v1.1", "v1.1.3-rc.1", "v1.1.x", "v01.1.3", "v1.1.3.1.1", "v1.1.3.01", ""} {
 		if _, err := Compare(VERSION, invalid); err == nil {
 			t.Fatalf("Compare accepted invalid version %q", invalid)
 		}
+	}
+}
+
+func TestProductVersionDefaultsToUpstreamBaseInSourceBuilds(t *testing.T) {
+	if ForkVersion != "" {
+		t.Skip("release workflow wrote a fork version")
+	}
+	if got := ProductVersion(); got != VERSION {
+		t.Fatalf("ProductVersion() = %q, want %q", got, VERSION)
+	}
+}
+
+func TestLatestUsesNumericOrdering(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		tags []string
+		want string
+	}{
+		{
+			name: "fork revision ten sorts after nine",
+			tags: []string{"v1.1.61.10", "v1.1.61.9", "v1.1.61.2"},
+			want: "v1.1.61.10",
+		},
+		{
+			name: "fork revision sorts after the same upstream base",
+			tags: []string{"v1.1.61.99", "v1.1.62.1", "v1.1.62"},
+			want: "v1.1.62.1",
+		},
+		{
+			name: "invalid high-looking tags are ignored",
+			tags: []string{"v999.0.0-rc.1", "v999.0.0.1.1", "1.1.61.2", "v1.1.61.3"},
+			want: "v1.1.61.3",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := Latest(test.tags)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != test.want {
+				t.Fatalf("Latest(%v) = %q, want %q", test.tags, got, test.want)
+			}
+		})
+	}
+
+	if _, err := Latest([]string{"master", "v1.1.61-rc.1", ""}); err == nil {
+		t.Fatal("Latest accepted only non-release tags")
 	}
 }
 

@@ -40,7 +40,7 @@ func CloseClient() {
 
 //export Version
 func Version() *C.char {
-	return C.CString(version.VERSION)
+	return C.CString(version.ProductVersion())
 }
 
 //export Logs

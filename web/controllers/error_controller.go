@@ -20,7 +20,7 @@ func (s *ErrorController) prepareError(code int, title, message string) {
 	s.Data["title"] = title
 	s.Data["message"] = message
 	s.Data["web_base_url"] = beego.AppConfig.String("web_base_url")
-	s.Data["version"] = version.VERSION
+	s.Data["version"] = version.ProductVersion()
 	s.Data["github_repository"] = version.GitHubRepository
 	s.TplName = "public/error.html"
 }

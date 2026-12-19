@@ -559,7 +559,7 @@ func run() bool {
 		localServer.Fallback = *fallbackSecret
 		commonConfig.Client = new(file.Client)
 		commonConfig.Client.Cnf = new(file.Config)
-		if version.SupportsModernP2P(version.VERSION) && (localServer.Type == "p2p" || localServer.Type == "secret") {
+		if version.SupportsModernP2P(version.ProductVersion()) && (localServer.Type == "p2p" || localServer.Type == "secret") {
 			// Keep one modern manager alive for the lifetime of the foreground
 			// local listener. It owns the direct QUIC path, optional NAT port
 			// mapping, and Secret fallback; the historical p2p/p2ps/p2pt
@@ -587,7 +587,7 @@ func run() bool {
 		return false
 	}
 	if *verifyKey != "" && *serverAddr != "" && *configPath == "" {
-		logs.Info("the version of client is %s, the core version of client is %s,tls enable is %t", version.VERSION, version.GetVersion(), *tlsEnable)
+		logs.Info("the version of client is %s, the core version of client is %s,tls enable is %t", version.ProductVersion(), version.GetVersion(), *tlsEnable)
 		connections := expandNpcConnections(*serverAddr, *verifyKey, *connType, *localIP)
 		if len(connections) == 0 {
 			logs.Error("server 或 vkey 不能为空")
@@ -737,9 +737,9 @@ func printSlogan() {
 	_ = green
 
 	fmt.Println()
-	fmt.Printf("  %s\n", yellow("NPS 内网穿透客户端 v"+version.VERSION))
+	fmt.Printf("  %s\n", yellow("NPS 内网穿透客户端 v"+version.ProductVersion()))
 	fmt.Printf("  %s\n", "https://github.com/"+version.GitHubRepository)
-	fmt.Printf("  当前版本：%s\n", version.VERSION)
+	fmt.Printf("  当前版本：%s\n", version.ProductVersion())
 	fmt.Println()
 	fmt.Println("  [1] 注册系统服务")
 	fmt.Println("  [2] 删除/卸载系统服务")
@@ -854,7 +854,7 @@ func startNpcServer(command quickcommand.Command) {
 		}()
 		for {
 			logs.Info("start cmd:%s", command.CommandLine("npc"))
-			logs.Info("版本: %s, 核心版本: %s, 协议: %s, TLS: %t", version.VERSION, version.GetVersion(), command.ProtocolName(), command.TLS)
+			logs.Info("版本: %s, 核心版本: %s, 协议: %s, TLS: %t", version.ProductVersion(), version.GetVersion(), command.ProtocolName(), command.TLS)
 			options := tlsOptionsForCommand(command)
 			c := client.NewRPClientWithTLS(command.Server, command.VKey, command.Transport, *proxyUrl, nil, *disconnectTime, command.TLS, options)
 			c.Start()

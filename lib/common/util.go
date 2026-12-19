@@ -800,7 +800,7 @@ func GetServerIpByClientIp(clientIp, localIp net.IP) string {
 }
 
 func PrintVersion() {
-	fmt.Printf("Version: %s\nCore version: %s\nSame core version of client and server can connect each other\n", version.VERSION, version.GetVersion())
+	fmt.Printf("Version: %s\nCore version: %s\nSame core version of client and server can connect each other\n", version.ProductVersion(), version.GetVersion())
 }
 
 func ReportInstall(typ string) {

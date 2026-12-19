@@ -24,7 +24,7 @@ func main() {
 		os.Exit(install.RunUpdateHelper(plan))
 	}
 	if len(os.Args) > 1 && os.Args[1] == "-version" {
-		fmt.Printf("Version: %s\n", version.VERSION)
+		fmt.Printf("Version: %s\n", version.ProductVersion())
 		return
 	}
 	app := application.New(application.Options{

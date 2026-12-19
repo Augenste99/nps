@@ -102,7 +102,7 @@ func runWithWriters(args []string, stdout, stderr io.Writer) error {
 	}
 	rest := fs.Args()
 	if *showVersion {
-		fmt.Fprintln(stdout, version.VERSION)
+		fmt.Fprintln(stdout, version.ProductVersion())
 		return nil
 	}
 	if len(rest) == 0 {
@@ -148,7 +148,7 @@ func runWithWriters(args []string, stdout, stderr io.Writer) error {
 		if err := noPositionalArgs("version", argv); err != nil {
 			return err
 		}
-		fmt.Fprintln(stdout, version.VERSION)
+		fmt.Fprintln(stdout, version.ProductVersion())
 		return nil
 	case "self-update":
 		if err := noPositionalArgs("self-update", argv); err != nil {
@@ -997,7 +997,7 @@ func printSkill() {
     curl -fsSL http://<你的面板>/skill/nps.tar.gz | tar -xz -C ~/.codex/skills
 
   方式二（GitHub Release）：
-    curl -fsSL https://github.com/Augenste99/nps/releases/latest/download/nps-skill.tar.gz | tar -xz -C ~/.codex/skills
+    curl -fsSL https://github.com/Augenste99/nps/releases/download/v<当前版本>/nps-skill.tar.gz | tar -xz -C ~/.codex/skills
 
 Claude 用户把目标目录换成 ~/.claude/skills；受限或沙箱环境可能要求
 .user_skills 目录。安装后 Codex/Claude 会自动发现 “nps” 技能，可引导部署

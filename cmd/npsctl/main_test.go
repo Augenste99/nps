@@ -473,8 +473,8 @@ func TestVersionEntryPoints(t *testing.T) {
 			if err := runWithWriters(args, &stdout, &stderr); err != nil {
 				t.Fatalf("run %v: %v", args, err)
 			}
-			if got := strings.TrimSpace(stdout.String()); got != version.VERSION {
-				t.Fatalf("version output = %q, want %q", got, version.VERSION)
+			if got := strings.TrimSpace(stdout.String()); got != version.ProductVersion() {
+				t.Fatalf("version output = %q, want %q", got, version.ProductVersion())
 			}
 			if stderr.Len() != 0 {
 				t.Fatalf("unexpected stderr: %s", stderr.String())

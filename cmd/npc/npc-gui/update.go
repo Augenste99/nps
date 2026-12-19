@@ -4,7 +4,6 @@ import (
 	"archive/zip"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -22,11 +21,6 @@ import (
 	"ehang.io/nps/lib/version"
 )
 
-const (
-	updateRepo   = version.GitHubRepository
-	updateAPIURL = "https://api.github.com/repos/" + updateRepo + "/releases/latest"
-)
-
 // UpdateInfo 版本检查结果，供前端展示
 type UpdateInfo struct {
 	CurrentVersion  string `json:"currentVersion"`
@@ -38,17 +32,14 @@ type UpdateInfo struct {
 	AssetName       string `json:"assetName"`
 }
 
-type ghAsset struct {
-	Name               string `json:"name"`
-	BrowserDownloadURL string `json:"browser_download_url"`
-}
-
 type ghRelease struct {
 	TagName     string    `json:"tag_name"`
 	Body        string    `json:"body"`
 	PublishedAt string    `json:"published_at"`
 	Assets      []ghAsset `json:"assets"`
 }
+
+type ghAsset = install.PublishedReleaseAsset
 
 // guiAssetName 当前平台对应的 GUI 发布包文件名
 func guiAssetName() string {
@@ -72,43 +63,22 @@ func fetchGUIReleaseWithClient(tag string, httpClient *http.Client) (*ghRelease,
 	if httpClient == nil {
 		httpClient = &http.Client{Timeout: 15 * time.Second}
 	}
-	endpoint := updateAPIURL
+	var release *install.PublishedRelease
+	var err error
 	if tag != "" {
-		if _, err := version.Compare(tag, tag); err != nil {
-			return nil, err
-		}
-		endpoint = strings.TrimSuffix(updateAPIURL, "latest") + "tags/v" + strings.TrimPrefix(tag, "v")
+		release, err = install.FetchPublishedRelease(tag, httpClient)
+	} else {
+		release, err = install.FetchLatestPublishedRelease(httpClient)
 	}
-	req, err := http.NewRequest(http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "npc-gui-updater")
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests {
-			return nil, fmt.Errorf("获取版本信息失败：GitHub API 限流（HTTP %d），请稍后重试", resp.StatusCode)
-		}
-		return nil, fmt.Errorf("获取版本信息失败: HTTP %d", resp.StatusCode)
-	}
-	rl := new(ghRelease)
-	if err := json.NewDecoder(resp.Body).Decode(rl); err != nil {
-		return nil, err
-	}
-	if rl.TagName == "" {
-		return nil, errors.New("无法解析最新版本号")
-	}
-	if tag != "" {
-		if cmp, err := version.Compare(tag, rl.TagName); err != nil || cmp != 0 {
-			return nil, errors.New("Release 与指定升级版本不符")
-		}
-	}
-	return rl, nil
+	return &ghRelease{
+		TagName:     release.TagName,
+		Body:        release.Body,
+		PublishedAt: release.PublishedAt,
+		Assets:      release.Assets,
+	}, nil
 }
 
 func findAsset(rl *ghRelease, name string) (*ghAsset, error) {
@@ -182,7 +152,7 @@ func (a *App) CheckForUpdate() (*UpdateInfo, error) {
 		return nil, err
 	}
 	latest := strings.TrimPrefix(rl.TagName, "v")
-	current := version.VERSION
+	current := version.ProductVersion()
 	available, err := updateAvailable(current, rl.TagName)
 	if err != nil {
 		return nil, err
@@ -226,12 +196,12 @@ func (a *App) registerRemoteUpdateHandler() {
 		if err != nil {
 			return false, err
 		}
-		available, err := updateAvailable(version.VERSION, rl.TagName)
+		available, err := updateAvailable(version.ProductVersion(), rl.TagName)
 		if err != nil {
 			return false, err
 		}
 		if !available {
-			slog.Info("收到服务端升级请求，但当前 GUI 已是最新版本", "version", version.VERSION)
+			slog.Info("收到服务端升级请求，但当前 GUI 已是最新版本", "version", version.ProductVersion())
 			return false, nil
 		}
 
@@ -275,12 +245,12 @@ func (a *App) stageGUIRelease(rl *ghRelease, httpClient *http.Client) error {
 	if rl == nil || rl.TagName == "" {
 		return errors.New("Release 信息为空")
 	}
-	available, err := updateAvailable(version.VERSION, rl.TagName)
+	available, err := updateAvailable(version.ProductVersion(), rl.TagName)
 	if err != nil {
 		return err
 	}
 	if !available {
-		return fmt.Errorf("当前已是最新版本 %s，无需更新", version.VERSION)
+		return fmt.Errorf("当前已是最新版本 %s，无需更新", version.ProductVersion())
 	}
 	exePath, err := getExecutablePath()
 	if err != nil {

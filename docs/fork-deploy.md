@@ -11,7 +11,7 @@
 | 首次正式发布或跟进上游正式版 | [Fork sync and release](https://github.com/Augenste99/nps/actions/workflows/release.yml) | 不勾选为试编译。检查通过后再勾选发布运行，上传 GitHub Release、两份 GHCR 版本镜像和 `latest`。 |
 | 同一版本继续改代码，只发镜像 | [Docker GHCR (master)](https://github.com/Augenste99/nps/actions/workflows/docker.yml) | 发布 `edge`、`sha-<提交前12位>`，不会覆盖正式版或发布 NPC 下载包。 |
 
-正式发布使用 GitHub 自带令牌，需要仓库允许写入内容和 Packages。若分支或标签受保护，先确认发布流程符合规则。不要推送上游的标签。若同一版本已正式发布，完整工作流会跳过。上游合并冲突会停止，不会自动覆盖本地改动。
+正式发布使用 GitHub 自带令牌，需要仓库允许写入内容和 Packages。若分支或标签受保护，先确认发布流程符合规则。不要推送上游的标签。Fork 版本格式为 `v<上游基线>.<Fork 发布序号>`：例如首次正式版为 `v1.1.61.1`，同一上游基线再次发布为 `v1.1.61.2`；上游更新到 `v1.1.62` 后从 `v1.1.62.1` 开始。发布准备会复用失败重跑时同一提交上已经写入的第四段，不会重复加一。上游合并冲突会停止，不会自动覆盖本地改动。
 
 仅在手动运行 `Fork sync and release` 时检查上游正式版，不定时同步。上游工作流和 `.github/fork` 不自动合入，需人工复核。首次发布后检查两个包的可见性，未登录拉取需要公开包。
 
@@ -27,7 +27,7 @@
 | `check` | 验证环境、下载和哈希，不领取。 |
 | `add` | 使用同一码再领取一个客户端，消耗一次额度。不同码直接执行原命令即可。 |
 | `attach` | 重装已有客户端：交互式按终端依次输入 `server`、`vkey`、`client-id`，VKey 可见。要求部署码有效，按顺序给三个参数可非交互执行。不调用领取接口。 |
-| `attach bridge.example.com:9024 existing-vkey 27` | 明确的非交互形式，VKey 会出现在命令历史和进程参数中。该模式只直连 TCP 明文，默认 TLS 关闭，不查询或修改后台客户端。 |
+| `attach bridge.example.com:8024 existing-vkey 27` | 明确的非交互形式，VKey 会出现在命令历史和进程参数中。该模式只直连 TCP 明文，默认 TLS 关闭，不查询或修改后台客户端。 |
 | `uninstall` | 卸载当前部署码唯一匹配的实例；匹配多个时仅列出 ID。 |
 | `uninstall 27` | 明确指定本机受管 ID 27，不删除其他实例和面板记录。 |
 

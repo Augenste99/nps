@@ -136,7 +136,7 @@ func (self *LoginController) Recover() {
 		self.Redirect(base+"/login/index", http.StatusFound)
 		return
 	}
-	self.Data["web_base_url"], self.Data["version"] = base, version.VERSION
+	self.Data["web_base_url"], self.Data["version"] = base, version.ProductVersion()
 	self.Data["public_key"], _ = crypt.GetRSAPublicKeyPEM()
 	self.Data["captcha_open"] = registrationCaptchaEnabled() || beego.AppConfig.DefaultBool("open_captcha", false)
 	_, err := configuredRegistrationSMTP()

@@ -37,7 +37,7 @@ type mcpPrincipalKey struct{}
 // authentication runs before MCP method handling, so unauthenticated requests
 // receive 401 even for methods that the stateless endpoint does not support.
 func NewMCPHandler() http.Handler {
-	mcpServer := server.NewMCPServer("nps", version.VERSION, server.WithToolCapabilities(true))
+	mcpServer := server.NewMCPServer("nps", version.ProductVersion(), server.WithToolCapabilities(true))
 	registerMCPTools(mcpServer)
 	handler := server.NewStreamableHTTPServer(mcpServer,
 		server.WithHTTPContextFunc(func(ctx context.Context, r *http.Request) context.Context {

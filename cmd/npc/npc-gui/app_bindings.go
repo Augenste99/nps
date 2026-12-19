@@ -157,7 +157,7 @@ func (a *App) ServiceStartup(ctx context.Context, options application.ServiceOpt
 	if err := a.restoreUpdateConnections(); err != nil {
 		slog.Error("恢复升级前连接失败", "err", err)
 	}
-	install.AcknowledgeUpdateStartup(guiUpdateReceiptPath(), version.VERSION)
+	install.AcknowledgeUpdateStartup(guiUpdateReceiptPath(), version.ProductVersion())
 
 	// 同步开机启动状态：检查配置与实际注册表是否一致
 	go func() {
@@ -501,7 +501,7 @@ func (a *App) SelectDirectory() (string, error) {
 
 // GetAppVersion 返回来自 lib/version 的版本号
 func (a *App) GetAppVersion() string {
-	return version.VERSION
+	return version.ProductVersion()
 }
 
 func addShortcut(sc ShortClient) error {

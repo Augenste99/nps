@@ -306,7 +306,7 @@
                 </div>
                 <pre class="account-dev-card__code"><code id="skill-snippet">请接入 NPS Pro 管理我的资源：
 下载地址1：<span class="dev-server">http://127.0.0.1:8081</span>/skill/nps.tar.gz
-下载地址2：<span class="skill-release-url">https://github.com/{{.github_repository}}/releases/latest/download/nps-skill.tar.gz</span>
+下载地址2：<span class="skill-release-url">https://github.com/{{.github_repository}}/releases/download/v{{.version}}/nps-skill.tar.gz</span>
 服务器：<span class="dev-server">http://127.0.0.1:8081</span>
 Token：<span class="dev-token">YOUR_TOKEN</span></code></pre>
                 <div class="account-dev-card__actions">
@@ -471,7 +471,7 @@ npsctl --server <span class="dev-server">http://127.0.0.1:8081</span> --token <s
                     <p data-i18n-zh="点击卡片上的「复制给 Agent」，把提示词直接丢给 Codex / Claude，它会自己下载安装并使用你的 Token 干活。" data-i18n-en="Click Copy for agent and paste the prompt into Codex / Claude; it will install the Skill and use your token.">点击卡片上的「复制给 Agent」，把提示词直接丢给 Codex / Claude，它会自己下载安装并使用你的 Token 干活。</p>
                     <h4 data-i18n-zh="下载地址" data-i18n-en="Download">下载地址</h4>
                     <pre class="account-dev-card__code"><code>地址1：<span class="dev-server">http://127.0.0.1:8081</span>/skill/nps.tar.gz
-地址2：https://github.com/{{.github_repository}}/releases/latest/download/nps-skill.tar.gz</code></pre>
+地址2：https://github.com/{{.github_repository}}/releases/download/v{{.version}}/nps-skill.tar.gz</code></pre>
                     <p data-i18n-zh="安装位置由 Agent 自行判断；如需手动安装，Codex 使用 ~/.codex/skills，Claude 使用 ~/.claude/skills，其他 Agent 按其自身规范放置即可。" data-i18n-en="The agent decides where to install the skill. For manual installs, Codex uses ~/.codex/skills, Claude uses ~/.claude/skills, and other agents follow their own conventions.">安装位置由 Agent 自行判断；如需手动安装，Codex 使用 ~/.codex/skills，Claude 使用 ~/.claude/skills，其他 Agent 按其自身规范放置即可。</p>
                 </div>
                 <div id="guide-mcp" class="dev-guide" hidden>

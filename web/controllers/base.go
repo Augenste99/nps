@@ -1023,7 +1023,7 @@ func (s *BaseController) display(tpl ...string) {
 	}
 
 	s.Data["p"] = strconv.Itoa(server.Bridge.TunnelPort)
-	s.Data["version"] = version.VERSION
+	s.Data["version"] = version.ProductVersion()
 	s.Data["github_repository"] = version.GitHubRepository
 
 	if bridge.ServerTlsEnable {
@@ -1081,7 +1081,7 @@ func (s *BaseController) error() {
 	s.Data["title"] = "页面未找到"
 	s.Data["message"] = "您访问的地址不存在、已被移动，或对应的资源已被删除。"
 	s.Data["web_base_url"] = beego.AppConfig.String("web_base_url")
-	s.Data["version"] = version.VERSION
+	s.Data["version"] = version.ProductVersion()
 	s.Data["github_repository"] = version.GitHubRepository
 	s.TplName = "public/error.html"
 }

@@ -193,7 +193,7 @@ main() {
     if [ "$#" -eq 1 ]; then
       # `curl | sh` owns fd 0 for the script; read the operator from the terminal.
       exec 3</dev/tty || fail '当前没有可用终端；请用三参数 attach 或直接下载脚本后执行'
-      printf '请输入已有客户端的 Bridge 地址和端口（例如 bridge.example.com:9024）：\n'
+      printf '请输入已有客户端的 Bridge 地址和端口（例如 bridge.example.com:8024）：\n'
       IFS= read -r address <&3 || { exec 3<&-; fail '未读取到 server'; }
       printf '请输入已有客户端的验证密钥（VKey）：\n'
       IFS= read -r key <&3 || { exec 3<&-; fail '未读取到 vkey'; }
@@ -205,7 +205,7 @@ main() {
       key=$3
       client=$4
     fi
-    valid_server "$address" || fail 'Bridge 地址需为主机或IP加有效端口，例如 bridge.example.com:9024'
+    valid_server "$address" || fail 'Bridge 地址需为主机或IP加有效端口，例如 bridge.example.com:8024'
     case "$address" in *[!a-zA-Z0-9._:%\[\]-]*) fail 'Bridge 地址格式无效' ;; esac
     [ -n "$key" ] || fail 'VKey 不能为空'
     if printf '%s' "$key" | grep -q '[[:cntrl:]]'; then fail 'VKey 必须是单行文本'; fi

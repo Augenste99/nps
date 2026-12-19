@@ -5,11 +5,22 @@
 
 ## 版本号规则
 
-- 版本号唯一来源：`lib/version/version.go` 的 `VERSION`。
-- 正式 tag 必须等于 `v{VERSION}`，例如源码为 `1.1.52` 时 tag 只能是
-  `v1.1.52`。
-- `prepare.sh` 核对上游标签与源码版本，发布阶段同时推送测试过的提交与对应标签。
-- 补丁版本只递增最后一位；不要复用或移动已发布 tag，回滚请发新补丁版本。
+- `lib/version/version.go` 的 `VERSION` 是上游正式版基线，必须与上游 tag
+  `v{VERSION}` 一致，例如上游为 `v1.1.61` 时源码基线和 `CHANGELOG.md` 对照
+  这个三段版本；不要再手写第四个版本段。
+- Fork 正式 tag 使用 `v{VERSION}.N`，`N >= 1`。`lib/version/fork_release.go`
+  的 `ForkVersion` 由 `.github/fork/prepare.sh` 在发布候选提交中写入完整
+  四段版本；源码构建使用 `ProductVersion()`，正式构建和所有版本接口输出
+  四段版本。首次发布为 `v1.1.61.1`，同一基线再用 `v1.1.61.2` 发布；
+  新增上游基线 `1.1.62` 后从 `v1.1.62.1` 开始。
+- 第四段按已有正式 Fork Release 的整数最大值递增；失败重跑时如果 HEAD
+  已经写入的正是下一次候选版本且尚未发布，则复用该版本；正式发布后源码
+  仍停留在旧第四段时下一次发布会继续递增。
+  `prepare.sh` 核对上游标签、源码基线和既有 Fork 标签；发布阶段原子推送
+  测试过的提交与对应四段标签。
+- 不要复用或移动已发布 tag；回滚请用新的 Fork 发布序号。判新不使用上游
+  标签的发布时间顺序，也不使用 GitHub `/releases/latest` 按发布日期或字符串
+  排序的结果。
 
 ## 发版前必须同步的版本位置
 
@@ -25,7 +36,7 @@
 | `gui/npc/AndroidManifest.xml` | `versionName` 同步，`versionCode` 单调递增 |
 | `packaging/fnos/manifest` | `version` 同步；打包脚本仍会在构建时覆盖 |
 | `cmd/npsctl/main.go` | 从 `lib/version` 读取，禁止另写常量 |
-| `CHANGELOG.md` | 顶部存在 `## [x.y.z]` 段落，供 Release Notes 使用 |
+| `CHANGELOG.md` | 顶部存在上游基线 `## [x.y.z]` 段落；Fork 四段版本由发布工作流写入笔记 |
 | `README.md` / `README_zh.md` | 标题版本号；「近期更新」只保留最近 3 个版本 |
 | `docs/README.md` | 当前版本、文档口径与升级说明导航 |
 | `docs/changelog.md` | 顶部新增本版本条目，并移除最老的一条（只保留最近 8 个版本） |
@@ -100,7 +111,7 @@ CLI 冒烟至少覆盖：
 
 1. 确认当前分支为 `master`，工作区只包含本次发版改动。
 2. 完成上面的版本位置、文档和本地验证。
-3. 提交：`release: vX.Y.Z <摘要>`。
+3. 提交到 `master`，记录本次 Fork 修改；不要在源码或 tag 中手动指定第四段。
 4. 推送 `master`，等 CI 通过。
 5. 在 `master` 运行 `Fork sync and release`，先不勾选发布进行试编译。
 6. 检查通过后再次运行并勾选发布。无需本地打标签。已发布版本不会被覆盖。
@@ -118,11 +129,11 @@ CLI 冒烟至少覆盖：
 - `android_client.apk`、fnOS `*.fpk`、GUI `*.zip`
 - `checksums.txt`（覆盖 tar.gz、apk、zip、fpk 与 `npsctl_*`）
 
-发布后用 `gh release view vX.Y.Z --json assets` 核对关键资产，并实际测试：
+发布后用 `gh release view vX.Y.Z.N --json assets` 核对关键资产，并实际测试：
 
 ```bash
-curl -fsSL https://github.com/Augenste99/nps/releases/latest/download/nps-skill.tar.gz | tar -tz
-curl -fsSL https://github.com/Augenste99/nps/releases/latest/download/npsctl_linux_amd64 -o /tmp/npsctl
+curl -fsSL https://github.com/Augenste99/nps/releases/download/v<版本号>/nps-skill.tar.gz | tar -tz
+curl -fsSL https://github.com/Augenste99/nps/releases/download/v<版本号>/npsctl_linux_amd64 -o /tmp/npsctl
 chmod +x /tmp/npsctl && /tmp/npsctl version
 ```
 
@@ -138,10 +149,12 @@ Docker 用户还要确认 `nps` / `npc` 的版本标签和 `latest` 指向新版
 
 ## 常见失败
 
-- `Release tag must equal vX.Y.Z`：源码版本与 tag 不一致。
-- `CHANGELOG.md has no section for vX.Y.Z`：缺少对应版本段落。
-- `tag must point to the current origin/master commit`：tag 打在了旧提交或
-  非 master 提交上。
+- `Tag ... already exists`：该四段 tag 已存在或不在当前发布候选提交上；
+  不要移动旧 tag，下次发布会递增第四段。
+- `Product base does not match vX.Y.Z`：`lib/version/version.go` 尚未跟随最新
+  上游正式版；解决合并后重新运行 `Fork sync and release`。
+- `Invalid fork release version`：`ForkVersion` 不符合 `X.Y.Z.N`，或旧候选
+  文件损坏；检查 `lib/version/fork_release.go` 后重新运行发布工作流。
 - 资产 404：检查 `build.assets.sh` 是否生成、`upload-artifact` 是否包含、
   `publish_release.files` 是否匹配；裸二进制需单列 `npsctl_*`。
 - 跨架构构建失败：先运行 `bash scripts/check-release-targets.sh`。SQLite

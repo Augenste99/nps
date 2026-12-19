@@ -1,7 +1,10 @@
 package install
 
 import (
+	"bytes"
 	"errors"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -54,7 +57,7 @@ func TestFindReleaseAsset(t *testing.T) {
 }
 
 func TestUpdateAvailable(t *testing.T) {
-	available, err := updateAvailable(version.VERSION)
+	available, err := updateAvailable(version.ProductVersion())
 	if err != nil {
 		t.Fatalf("updateAvailable returned error: %v", err)
 	}
@@ -62,7 +65,54 @@ func TestUpdateAvailable(t *testing.T) {
 		t.Fatal("current version should not have an update")
 	}
 	if _, err := updateAvailable("master"); err == nil {
-		t.Fatal("non-semantic release tag should be rejected")
+		t.Fatal("non-release tag should be rejected")
+	}
+}
+
+func TestFetchLatestReleaseUsesNumericForkOrdering(t *testing.T) {
+	firstPage := `[
+		{"draft":false,"prerelease":false,"tag_name":"v1.1.61.9","assets":[]},
+		{"draft":false,"prerelease":false,"tag_name":"v1.1.61.10","assets":[{"name":"new-client"}]},
+		{"draft":true,"prerelease":false,"tag_name":"v9.0.0","assets":[]},
+		{"draft":false,"prerelease":true,"tag_name":"v9.0.1","assets":[]},
+		{"draft":false,"prerelease":false,"tag_name":"v1.1.61.10-rc.1","assets":[]}
+	]`
+	secondPage := `[{"draft":false,"prerelease":false,"tag_name":"v1.1.61.2","assets":[]}]`
+	var requested []string
+	client := &http.Client{Transport: updateRoundTrip(func(r *http.Request) (*http.Response, error) {
+		requested = append(requested, r.URL.String())
+		body, header := firstPage, http.Header{}
+		header.Set("Link", `<https://api.github.test/next>; rel="next"`)
+		if r.URL.Host == "api.github.test" {
+			body, header = secondPage, http.Header{}
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewBufferString(body)), Header: header}, nil
+	})}
+
+	got, err := fetchLatestReleaseWithClient(client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.TagName != "v1.1.61.10" || len(got.Assets) != 1 || got.Assets[0].Name != "new-client" {
+		t.Fatalf("unexpected latest release: %+v", got)
+	}
+	if len(requested) != 2 {
+		t.Fatalf("requested %d pages, want 2: %v", len(requested), requested)
+	}
+}
+
+func TestFetchLatestReleaseRejectsMalformedAndPrereleaseOnlyResults(t *testing.T) {
+	body := `[
+		{"draft":false,"prerelease":false,"tag_name":"master"},
+		{"draft":false,"prerelease":false,"tag_name":"v2.0.0.1.1"},
+		{"draft":false,"prerelease":true,"tag_name":"v3.0.0"},
+		{"draft":true,"prerelease":false,"tag_name":"v4.0.0"}
+	]`
+	client := &http.Client{Transport: updateRoundTrip(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewBufferString(body)), Header: http.Header{}}, nil
+	})}
+	if release, err := fetchLatestReleaseWithClient(client); err == nil || release != nil {
+		t.Fatalf("malformed releases accepted: release=%+v err=%v", release, err)
 	}
 }
 

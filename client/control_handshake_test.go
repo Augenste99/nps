@@ -90,8 +90,8 @@ func readInitialHandshake(peer net.Conn) error {
 	if err != nil {
 		return err
 	}
-	if string(productVersion) != version.VERSION {
-		return fmt.Errorf("product version = %q, want %q", productVersion, version.VERSION)
+	if string(productVersion) != version.ProductVersion() {
+		return fmt.Errorf("product version = %q, want %q", productVersion, version.ProductVersion())
 	}
 	return nil
 }
@@ -122,7 +122,7 @@ func runSecureHandshakePeer(peer net.Conn, verifyKey string) error {
 	if err != nil {
 		return err
 	}
-	if err := crypt.VerifySecureHandshakeClientPayload(verifyKey, version.GetVersion(), version.VERSION, payload, challenge, time.Now().Unix(), 300); err != nil {
+	if err := crypt.VerifySecureHandshakeClientPayload(verifyKey, version.GetVersion(), version.ProductVersion(), payload, challenge, time.Now().Unix(), 300); err != nil {
 		return err
 	}
 	if _, err := c.Write([]byte(common.VERIFY_SUCCESS)); err != nil {

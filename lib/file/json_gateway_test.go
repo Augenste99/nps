@@ -189,7 +189,7 @@ func TestRunJSONGatewayRecoversWhenMarkerIsLostAfterRewrite(t *testing.T) {
 	if _, err := RunJSONGateway(runPath); err != nil {
 		t.Fatalf("first RunJSONGateway() = %v", err)
 	}
-	backupPath := clientsPath + ".pre-gateway.bak." + version.VERSION
+	backupPath := clientsPath + ".pre-gateway.bak." + version.ProductVersion()
 	backupBefore, err := os.ReadFile(backupPath)
 	if err != nil {
 		t.Fatal(err)

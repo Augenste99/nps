@@ -20,7 +20,7 @@ type DashboardController struct {
 
 func (s *DashboardController) Prepare() {
 	s.Data["web_base_url"] = beego.AppConfig.String("web_base_url")
-	s.Data["version"] = version.VERSION
+	s.Data["version"] = version.ProductVersion()
 }
 
 func (s *DashboardController) Entry() {

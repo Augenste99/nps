@@ -164,16 +164,20 @@ func serverUpdatePayload() map[string]interface{} {
 	EnsureVersionCheck()
 	latest, checkedAt, errMsg := cachedLatestRelease()
 	capability := detectServerUpdateCapability()
+	downloadURL := "https://github.com/" + npsversion.GitHubRepository + "/releases/latest"
+	if latest != "" {
+		downloadURL = "https://github.com/" + npsversion.GitHubRepository + "/releases/tag/" + latest
+	}
 	payload := map[string]interface{}{
 		"status":       1,
-		"current":      npsversion.VERSION,
+		"current":      npsversion.ProductVersion(),
 		"latest":       latest,
 		"checked_at":   checkedAt.Unix(),
 		"repository":   npsversion.GitHubRepository,
 		"supported":    capability.Supported,
 		"environment":  capability.Environment,
 		"job":          currentServerUpdateJob(),
-		"download_url": "https://github.com/" + npsversion.GitHubRepository + "/releases/latest",
+		"download_url": downloadURL,
 	}
 	if errMsg != "" {
 		payload["check_error"] = errMsg
@@ -182,7 +186,7 @@ func serverUpdatePayload() map[string]interface{} {
 		payload["reason"] = capability.Reason
 	}
 	if latest != "" {
-		if comparison, err := npsversion.Compare(npsversion.VERSION, latest); err == nil {
+		if comparison, err := npsversion.Compare(npsversion.ProductVersion(), latest); err == nil {
 			payload["update_available"] = comparison < 0
 		}
 	}

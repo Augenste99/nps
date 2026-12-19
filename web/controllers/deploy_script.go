@@ -19,6 +19,7 @@ set -uo pipefail
 SERVER="__SERVER__"
 CODE="__CODE__"
 REPO="__REPO__"
+VERSION="__VERSION__"
 CLAIM_URL="$SERVER/deploy/$CODE/claim"
 
 info() { printf '\033[1;34m[信息]\033[0m %s\n' "$*"; }
@@ -59,22 +60,40 @@ mkdir -p "$TMP_DIR"
 cleanup() { rm -rf "$TMP_DIR"; }
 trap cleanup EXIT
 
-BASE="https://github.com/$REPO/releases/latest/download"
-if [ -n "${NPS_NPC_URL:-}" ]; then
-  URLS=("$NPS_NPC_URL")
-else
-  URLS=("$BASE/$ASSET" "https://ghproxy.cn/$BASE/$ASSET" "https://mirror.ghproxy.com/$BASE/$ASSET")
-fi
+probe_url() {
+  local probe_out
+  probe_out="$(curl -fsSL --connect-timeout 5 --max-time 15 -r 0-0 -o /dev/null -w '%{http_code}' "$1" 2>/dev/null || true)"
+  [ "$probe_out" = "200" ] || [ "$probe_out" = "206" ]
+}
 
+RELEASE_BASE="https://github.com/$REPO/releases/download/$VERSION"
 DOWNLOADED=0
-for url in "${URLS[@]}"; do
-  info "下载 NPC：$url"
-  if curl -fsSL --connect-timeout 15 --retry 2 "$url" -o "$TMP_DIR/npc.tar.gz"; then
+if [ -n "${NPS_NPC_URL:-}" ]; then
+  info "下载 NPC：$NPS_NPC_URL"
+  rm -f "$TMP_DIR/npc.tar.gz"
+  if curl -fsSL --connect-timeout 15 --max-time 600 --retry 2 "$NPS_NPC_URL" -o "$TMP_DIR/npc.tar.gz" &&
+     tar -tzf "$TMP_DIR/npc.tar.gz" >/dev/null 2>&1; then
     DOWNLOADED=1
-    break
   fi
-  warn "下载失败，尝试下一个地址"
-done
+else
+  for prefix in "" "https://gh-proxy.com/" "https://ghproxy.net/"; do
+    candidate="${prefix}${RELEASE_BASE}/${ASSET}"
+    source_name="${prefix:-GitHub 直连}"
+    info "检测下载源：$source_name"
+    if ! probe_url "$candidate"; then
+      warn "下载源不可用：$source_name"
+      continue
+    fi
+    info "下载 NPC：$candidate"
+    rm -f "$TMP_DIR/npc.tar.gz"
+    if curl -fsSL --connect-timeout 15 --max-time 600 --retry 2 "$candidate" -o "$TMP_DIR/npc.tar.gz" &&
+       tar -tzf "$TMP_DIR/npc.tar.gz" >/dev/null 2>&1; then
+      DOWNLOADED=1
+      break
+    fi
+    warn "下载失败或压缩包无效，尝试下一个地址"
+  done
+fi
 [ "$DOWNLOADED" = "1" ] || fail "下载 NPC 失败，请检查网络或使用 NPS_NPC_URL 指定二进制地址"
 tar -xzf "$TMP_DIR/npc.tar.gz" -C "$TMP_DIR" || fail "解压 NPC 失败"
 [ -f "$TMP_DIR/npc" ] || fail "压缩包中未找到 npc 可执行文件"
@@ -201,6 +220,7 @@ func renderDeployScript(base, code string) string {
 	script = strings.ReplaceAll(script, "__SERVER__", escapeShellDoubleQuoted(base))
 	script = strings.ReplaceAll(script, "__CODE__", escapeShellDoubleQuoted(code))
 	script = strings.ReplaceAll(script, "__REPO__", npsversion.GitHubRepository)
+	script = strings.ReplaceAll(script, "__VERSION__", escapeShellDoubleQuoted(npsversion.ProductVersion()))
 	return script
 }
 

@@ -245,7 +245,7 @@ func startFNOSSettings(ctx context.Context, root string, logger *fnosClientLogge
 	handler := &fnos.Server{
 		Root: root, LogPath: *logPath, LogDir: logDir, TemplatePath: *fnosTemplate,
 		Prefix: strings.TrimSuffix(*fnosGateway, "/"), Status: status, Memory: memory,
-		AppVersion: version.VERSION, CoreVersion: version.GetVersion(),
+		AppVersion: version.ProductVersion(), CoreVersion: version.GetVersion(),
 	}
 	server := &http.Server{Handler: handler}
 	go func() {

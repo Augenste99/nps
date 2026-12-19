@@ -400,7 +400,7 @@ func TestSuccessfulImportKeepsDatabaseAfterArchiveFailure(t *testing.T) {
 	conf := filepath.Join(runPath, "conf")
 	// Make the archive target a directory so renaming clients.json fails after
 	// the SQLite transaction has already committed.
-	blocked := filepath.Join(conf, "users.json.bak."+version.VERSION)
+	blocked := filepath.Join(conf, "users.json.bak."+version.ProductVersion())
 	if err := os.Mkdir(blocked, 0o750); err != nil {
 		t.Fatal(err)
 	}
