@@ -20,7 +20,7 @@ touch "$root/etc/rc.common"
 sed -e 's@__CLAIM_URL__@https://test.invalid/deploy/mock/claim@g;s@__DEPLOY_REF__@mock-ref@g' \
     -e 's@__REPO__@Augenste99/nps@g;s@__VERSION__@1.1.61.1@g' \
     -e 's@/etc/@$root/etc/@g;s@/sbin/@$root/sbin/@g;s@/tmp/@$root/tmp/@g;s@/proc/@$root/proc/@g' \
-    -e 's@dir=/usr/bin@dir=$root/usr/bin@;s@dir=/data@dir=$root/data@;s@/usr/share/@$root/usr/share/@g' \
+    -e 's@/usr/bin@$root/usr/bin@g;s@dir=/data@dir=$root/data@;s@/usr/share/@$root/usr/share/@g' \
     -e 's@</dev/tty@<"$root/tty"@' \
     -e 's@"\$service" \(start\|stop\|enable\|disable\)@mock_service \1@g' \
     web/controllers/deploy_router.sh > "$root/installer"
