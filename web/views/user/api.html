@@ -367,6 +367,18 @@ Token：<span class="dev-token">YOUR_TOKEN</span></code></pre>
                     <span id="deploy-code-count" class="account-section-head__meta" data-i18n-zh="读取中" data-i18n-en="Loading">读取中</span>
                 </div>
                 <p data-i18n-zh="生成一条安装命令，在任意 Linux 主机上以 root 执行，即可自动创建客户端、按机器架构下载并安装 NPC 系统服务。部署码可设置有效期与使用次数，随时吊销。" data-i18n-en="Generate one install command. Run it as root on any Linux host to create a client automatically, download the matching NPC build and install it as a system service. Codes support expiry, usage limits and instant revocation.">生成一条安装命令，在任意 Linux 主机上以 root 执行，即可自动创建客户端、按机器架构下载并安装 NPC 系统服务。部署码可设置有效期与使用次数，随时吊销。</p>
+                <details id="deploy-router-parameters" class="account-mcp-hint">
+                    <summary data-i18n-zh="路由器脚本参数：安装、卸载、重装" data-i18n-en="Router script arguments: install, uninstall, reinstall">路由器脚本参数：安装、卸载、重装</summary>
+                    <p data-i18n-zh="仅路由器部署码可用，需通过 HTTPS 使用。Shell 参数追加在 | sh -s -- 后面。" data-i18n-en="For router codes only; use HTTPS. Append arguments after | sh -s --.">仅路由器部署码可用，需通过 HTTPS 使用。Shell 参数追加在 <code>| sh -s --</code> 后面。</p>
+                    <ul>
+                        <li><code>install</code><span data-i18n-zh="（默认）领取新客户端并安装，每次领取消耗一次额度。" data-i18n-en=" (default): claim a new client and install; consumes one use.">（默认）领取新客户端并安装，每次领取消耗一次额度。</span></li>
+                        <li><code>uninstall</code><span data-i18n-zh="卸载当前码唯一匹配的本机实例，不删除面板记录。" data-i18n-en=" Remove the unique local instance installed by this code; keep the server record.">卸载当前码唯一匹配的本机实例，不删除面板记录。</span></li>
+                        <li><code>uninstall 客户端ID</code><span data-i18n-zh="本机有多个实例时明确指定一个。" data-i18n-en=" Specify one when several instances exist locally.">本机有多个实例时明确指定一个。</span></li>
+                        <li><code>attach</code><span data-i18n-zh="重装已有客户端：交互输入 server、vkey、client-id；或按该顺序追加三个参数，无需重新领取。" data-i18n-en=" Reinstall an existing client: enter server, vkey, client-id, or pass the three values in that order without claiming again.">重装已有客户端：交互输入 <code>server</code>、<code>vkey</code>、<code>client-id</code>；或按该顺序追加三个参数，无需重新领取。</span></li>
+                        <li><code>add</code> / <code>check</code><span data-i18n-zh="add 再领取一个实例；check 仅检查，不写入或领取。" data-i18n-en=" add claims another instance; check only validates without writing or claiming."> add 再领取一个实例；check 仅检查，不写入或领取。</span></li>
+                    </ul>
+                    <p data-i18n-zh="部署码过期、吊销或用尽后脚本地址返回 410，不接受安装、重装或卸载。重装需使用仍有效的部署码。" data-i18n-en="An expired, revoked or used-up code returns 410; install, reinstall and uninstall are unavailable. Use a valid code to reinstall.">部署码过期、吊销或用尽后脚本地址返回 <code>410</code>，不接受安装、重装或卸载。重装需使用仍有效的部署码。</p>
+                </details>
             </div>
             <button type="button" class="btn btn-primary" id="deploy-code-create">
                 <i class="fa fa-plus" aria-hidden="true"></i>
@@ -405,7 +417,7 @@ Token：<span class="dev-token">YOUR_TOKEN</span></code></pre>
                             <label class="form-check mb-0"><input class="form-check-input" type="radio" name="device_type" value="router">
                                 <span data-i18n-zh="路由器（OpenWrt）" data-i18n-en="Router (OpenWrt)">路由器（OpenWrt）</span></label>
                         </div>
-                        <span id="deploy-router-model" class="help-block" hidden data-i18n-zh="仅限 RM2100 原厂 2.0.23 / OpenWrt 25.12.6。安装已有客户端：命令末尾追加 attach；交互输入 server、vkey、client-id，或按相同顺序给三个参数。" data-i18n-en="RM2100 stock 2.0.23 / OpenWrt 25.12.6 only. Reinstall an existing client with attach: enter server, vkey, client-id or pass them in that order.">仅限 RM2100 原厂 2.0.23 / OpenWrt 25.12.6。安装已有客户端：命令末尾追加 attach；交互输入 server、vkey、client-id，或按相同顺序给三个参数。</span>
+                        <span id="deploy-router-model" class="help-block" hidden data-i18n-zh="仅限 RM2100 原厂 2.0.23 / OpenWrt 25.12.6。参数用法见批量部署页的安装、卸载、重装说明。" data-i18n-en="RM2100 stock 2.0.23 / OpenWrt 25.12.6 only. See the bulk deploy page for install, uninstall and reinstall arguments.">仅限 RM2100 原厂 2.0.23 / OpenWrt 25.12.6。参数用法见批量部署页的安装、卸载、重装说明。</span>
                     </fieldset>
                     <div class="form-group">
                         <label class="form-label" for="deploy-code-remark" data-i18n-zh="客户端备注（可选）" data-i18n-en="Client remark (optional)">客户端备注（可选）</label>

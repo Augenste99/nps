@@ -461,13 +461,6 @@ func deployPathSuffix(path string) string {
 }
 
 func (h *deployHandler) serveScript(w http.ResponseWriter, r *http.Request, code string) {
-	if code == "router-uninstall" {
-		// No credential, server URL or claim capability on the recovery path.
-		w.Header().Set("Content-Type", "text/x-shellscript; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
-		_, _ = io.WriteString(w, renderRouterScript("", ""))
-		return
-	}
 	if strings.Contains(code, "/") || !strings.HasPrefix(code, file.DeployCodePrefix) {
 		http.NotFound(w, r)
 		return
@@ -482,12 +475,6 @@ func (h *deployHandler) serveScript(w http.ResponseWriter, r *http.Request, code
 		return
 	}
 	if active, reason := file.DeployCodeStatus(deployCode, time.Now()); !active {
-		if deployCode.DeviceType == file.DeployRouter {
-			w.Header().Set("Content-Type", "text/x-shellscript; charset=utf-8")
-			w.Header().Set("Cache-Control", "no-store")
-			_, _ = io.WriteString(w, renderRouterScript("", code))
-			return
-		}
 		http.Error(w, reason, http.StatusGone)
 		return
 	}

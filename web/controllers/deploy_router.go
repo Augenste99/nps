@@ -23,7 +23,7 @@ func renderRouterScript(base, code string) string {
 	}
 	sum := sha256.Sum256([]byte(code))
 	ref := ""
-	if code != "" {
+	if claim != "" {
 		ref = hex.EncodeToString(sum[:12])
 	}
 	return strings.NewReplacer("__CLAIM_URL__", escapeShellDoubleQuoted(claim),

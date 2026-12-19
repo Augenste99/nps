@@ -84,12 +84,54 @@ func TestDeployRouterRecoveryWithoutCode(t *testing.T) {
 	if _, err := db.ConsumeDeployCode(code.Id, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if exhausted := get(plain, 200); !strings.Contains(exhausted, `claim_url=""`) || strings.Contains(exhausted, plain) {
-		t.Fatal("exhausted router code must only allow cleanup")
+	exhaustedRequest := httptest.NewRequest(http.MethodGet, "https://example.org/deploy/"+plain+".sh", nil)
+	exhaustedRecorder := httptest.NewRecorder()
+	NewDeployHandler().ServeHTTP(exhaustedRecorder, exhaustedRequest)
+	if exhaustedRecorder.Code != http.StatusGone || strings.Contains(exhaustedRecorder.Body.String(), plain) {
+		t.Fatal("exhausted router code must not serve a script")
 	}
-	recovery := get("router-uninstall", 200)
-	if !strings.Contains(recovery, `claim_url=""`) || strings.Contains(recovery, plain) {
-		t.Fatal("uninstall must not carry a deploy credential")
+	recoveryRequest := httptest.NewRequest(http.MethodGet, "https://example.org/deploy/router-uninstall.sh", nil)
+	recoveryRecorder := httptest.NewRecorder()
+	NewDeployHandler().ServeHTTP(recoveryRecorder, recoveryRequest)
+	if recoveryRecorder.Code != http.StatusNotFound ||
+		strings.Contains(recoveryRecorder.Body.String(), "#!/bin/sh") ||
+		strings.Contains(recoveryRecorder.Body.String(), "attach") ||
+		strings.Contains(recoveryRecorder.Body.String(), "uninstall") {
+		t.Fatal("fixed uncredentialed uninstall endpoint must not be served")
+	}
+}
+
+func TestDeployRouterUnavailableCodeGetsNoScript(t *testing.T) {
+	db := useClientPermissionTestDb(t)
+	defer setDeployTestConfig(t)()
+	now := time.Now()
+	cases := []struct {
+		name  string
+		dirty func(*file.DeployCode)
+	}{
+		{"expired", func(c *file.DeployCode) { c.ExpiresAt = now.Add(-time.Hour).Format("2006-01-02 15:04:05") }},
+		{"revoked", func(c *file.DeployCode) { c.Revoked = true }},
+		{"used-up", func(c *file.DeployCode) { c.MaxUses = 1; c.UsedCount = 1 }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			plain, err := file.GenerateDeployCode()
+			if err != nil {
+				t.Fatal(err)
+			}
+			code := &file.DeployCode{DeviceType: file.DeployRouter, CodeHash: file.HashDeployCode(plain)}
+			if err := db.NewDeployCode(code); err != nil {
+				t.Fatal(err)
+			}
+			tc.dirty(code)
+			req := httptest.NewRequest(http.MethodGet, "https://example.org/deploy/"+plain+".sh", nil)
+			w := httptest.NewRecorder()
+			NewDeployHandler().ServeHTTP(w, req)
+			body := w.Body.String()
+			if w.Code != http.StatusGone || strings.Contains(body, "#!/bin/sh") || strings.Contains(body, "attach") || strings.Contains(body, "uninstall") {
+				t.Fatalf("unavailable code served a script (%d): %q", w.Code, body)
+			}
+		})
 	}
 }
 

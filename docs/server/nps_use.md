@@ -162,7 +162,8 @@ Docker 持久化、文件权限和归档见 [1.1.44 升级说明](../upgrade-1.1
 路由器模板只适用于 RM2100 原厂 2.0.23 和 OpenWrt 25.12.6，使用 `curl`、`tar`、
 `sha256sum`、`jsonfilter` 和 `procd`。它验证固定测试包与二进制摘要，保留 5 MiB，
 领取配置后按 `npc-<客户端ID>` 启用独立服务。复制的命令末尾可追加 `add` 新增实例，
-或追加 `uninstall` 卸载唯一匹配的实例，多实例时指定 `uninstall <客户端ID>`。
+追加 `uninstall` 卸载唯一匹配的实例，多实例时指定 `uninstall <客户端ID>`，或追加
+`attach` 重装已有客户端。过期、吊销或用尽的部署码返回 HTTP 410，不再提供脚本。
 详见[路由器测试源及卸载](../fork-deploy.md)。
 
 普通 Linux 模板按 systemd → OpenWrt procd → OpenRC → sysv / nohup 依次降级，
