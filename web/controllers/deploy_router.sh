@@ -91,7 +91,7 @@ main() {
   echo "  Linux $(uname -r) | MT7621 / mipsel_24kc / softfloat | PID 1: $(cat /proc/1/comm 2>/dev/null || echo unknown)"
   echo "  $(tr --help 2>&1 | head -n 1) | $(curl --version 2>/dev/null | awk 'NR==1 {print $1,$2}')"
   if [ "$mode" != uninstall ] && [ "${claim_url#http://}" != "$claim_url" ]; then
-    echo '[警告] 当前面板为 HTTP，脚本和领取的配置未加密。请仅在可信测试网络使用。'
+    echo '[警告] 当前面板为 HTTP，脚本和传输参数未加密。请仅在可信测试网络使用。'
   fi
   awk '/^MemTotal:/ {printf "  总内存 %.1f MiB\n",$2/1024}' /proc/meminfo 2>/dev/null || :
   echo "  程序目录 $home/<ID>/npc | 服务 /etc/init.d/npc-<ID>"
@@ -191,14 +191,15 @@ main() {
   if [ "$mode" = attach ]; then
     attach=1
     if [ "$#" -eq 1 ]; then
-      # Interactive input is line-buffered and VKey is visibly echoed by request.
-      # Allow non-tty redirected input, e.g. a local provisioning console/pipe.
+      # `curl | sh` owns fd 0 for the script; read the operator from the terminal.
+      exec 3</dev/tty || fail '当前没有可用终端；请用三参数 attach 或直接下载脚本后执行'
       printf '请输入已有客户端的 Bridge 地址和端口（例如 121.196.234.98:9024）：\n'
-      IFS= read -r address || fail '未读取到 server'
+      IFS= read -r address <&3 || { exec 3<&-; fail '未读取到 server'; }
       printf '请输入已有客户端的验证密钥（VKey）：\n'
-      IFS= read -r key || fail '未读取到 vkey'
+      IFS= read -r key <&3 || { exec 3<&-; fail '未读取到 vkey'; }
       printf '请输入已有客户端 ID：\n'
-      IFS= read -r client || fail '未读取到 client-id'
+      IFS= read -r client <&3 || { exec 3<&-; fail '未读取到 client-id'; }
+      exec 3<&-
     elif [ "$#" -eq 4 ]; then
       address=$2
       key=$3

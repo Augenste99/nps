@@ -22,6 +22,7 @@ sed -e "s/^  pkgsha=.*/  pkgsha=$digest/;s/^  binsha=.*/  binsha=$binary/" \
     -e 's@__CLAIM_URL__@https://test.invalid/deploy/mock/claim@g;s@__DEPLOY_REF__@mock-ref@g' \
     -e 's@/etc/@$root/etc/@g;s@/sbin/@$root/sbin/@g;s@/tmp/@$root/tmp/@g;s@/proc/@$root/proc/@g' \
     -e 's@dir=/usr/bin@dir=$root/usr/bin@;s@dir=/data@dir=$root/data@;s@/usr/share/@$root/usr/share/@g' \
+    -e 's@</dev/tty@<"$root/tty"@' \
     -e 's@"\$service" \(start\|stop\|enable\|disable\)@mock_service \1@g' \
     web/controllers/deploy_router.sh > "$root/installer"
 shell=(busybox ash)
@@ -144,14 +145,16 @@ for dir in "$root/usr/bin" "$root/data"; do
   if grep -Fq claim "$root/calls"; then exit 1; fi
   grep -Fq '[运行中]' "$root/report"
   if run attach 121.196.234.98:9025 existingKey123 31; then exit 1; fi
-  if printf '%s\n' 'issue-123' | run attach 121.196.234.98:9023; then exit 1; fi
+  if run attach 121.196.234.98:9023 'issue-123' 31; then exit 1; fi
   run uninstall 31
   test ! -e "$attached"
-  if ! printf '%s\n' 121.196.234.98:9025 existingKey456 32 | run attach > "$root/report"; then
+  printf '%s\n' 121.196.234.98:9025 existingKey456 32 > "$root/tty"
+  if ! run attach > "$root/report"; then
     cat "$root/report"
     exit 1
   fi
   attached2="$dir/nps-router/32"
+  test -s "$root/tty"
   grep -Fxq existingKey456 "$attached2/key"
   grep -Fq '[运行中]' "$root/report"
   if run attach badserver existingKey456 33; then exit 1; fi
