@@ -61,12 +61,11 @@ cleanup() { rm -rf "$TMP_DIR"; }
 trap cleanup EXIT
 
 probe_url() {
-  local probe_out
-  probe_out="$(curl -fsSL --connect-timeout 5 --max-time 15 -r 0-0 -o /dev/null -w '%{http_code}' "$1" 2>/dev/null || true)"
-  [ "$probe_out" = "200" ] || [ "$probe_out" = "206" ]
+  PROBE_CODE="$(curl --proto '=https' --proto-redir '=https' -sSL --connect-timeout 5 --max-time 15 -r 0-0 -o /dev/null -w '%{http_code}' "$1" 2>/dev/null || true)"
+  [ "$PROBE_CODE" = "200" ] || [ "$PROBE_CODE" = "206" ]
 }
 
-RELEASE_BASE="https://github.com/$REPO/releases/download/$VERSION"
+RELEASE_BASE="https://github.com/$REPO/releases/download/v$VERSION"
 DOWNLOADED=0
 if [ -n "${NPS_NPC_URL:-}" ]; then
   info "下载 NPC：$NPS_NPC_URL"
@@ -81,7 +80,7 @@ else
     source_name="${prefix:-GitHub 直连}"
     info "检测下载源：$source_name"
     if ! probe_url "$candidate"; then
-      warn "下载源不可用：$source_name"
+      warn "下载源不可用：$source_name（HTTP ${PROBE_CODE:-unknown}）"
       continue
     fi
     info "下载 NPC：$candidate"

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	npsversion "ehang.io/nps/lib/version"
 	"ehang.io/nps/server"
 )
 
@@ -26,8 +27,12 @@ func renderRouterScript(base, code string) string {
 	if claim != "" {
 		ref = hex.EncodeToString(sum[:12])
 	}
-	return strings.NewReplacer("__CLAIM_URL__", escapeShellDoubleQuoted(claim),
-		"__DEPLOY_REF__", ref).Replace(routerScriptTemplate)
+	return strings.NewReplacer(
+		"__CLAIM_URL__", escapeShellDoubleQuoted(claim),
+		"__DEPLOY_REF__", ref,
+		"__REPO__", npsversion.GitHubRepository,
+		"__VERSION__", escapeShellDoubleQuoted(npsversion.ProductVersion()),
+	).Replace(routerScriptTemplate)
 }
 
 // A short-lived receipt confirms this claim only, even after the final use.

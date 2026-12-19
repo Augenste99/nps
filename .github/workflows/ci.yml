@@ -24,7 +24,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Simulate RM2100 deployment with BusyBox
+      - name: Simulate router deployments with BusyBox
         run: |
           if ! command -v busybox >/dev/null; then
             sudo apt-get update

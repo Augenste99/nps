@@ -21,9 +21,11 @@ func TestRenderDeployScriptReplacesPlaceholders(t *testing.T) {
 		`CODE="npsd_testcode"`,
 		`REPO="` + version.GitHubRepository + `"`,
 		`VERSION="` + version.ProductVersion() + `"`,
-		`https://github.com/$REPO/releases/download/$VERSION`,
+		`https://github.com/$REPO/releases/download/v$VERSION`,
 		`https://gh-proxy.com/`,
 		`https://ghproxy.net/`,
+		`--proto '=https' --proto-redir '=https'`,
+		`HTTP ${PROBE_CODE:-unknown}`,
 		`#!/usr/bin/env bash`,
 		`linux_${ARCH}_client.tar.gz`,
 		`/deploy/$CODE/claim`,
@@ -76,12 +78,47 @@ func TestDeployRouterRecoveryWithoutCode(t *testing.T) {
 		return w.Body.String()
 	}
 	script := get(plain, 200)
-	for _, marker := range []string{"#!/bin/sh", "https://example.org/deploy/" + plain + "/claim", "https://www.52o.xyz/npc/linux_mipsle_client.tar.gz", "uninstall", "sha256sum", "attach", "client-id"} {
+	for _, marker := range []string{
+		"#!/bin/sh",
+		"https://example.org/deploy/" + plain + "/claim",
+		`repo="` + version.GitHubRepository + `"`,
+		`release="` + version.ProductVersion() + `"`,
+		`https://github.com/$repo/releases/download/v$release`,
+		`checksums.txt`,
+		`https://gh-proxy.com/`,
+		`https://ghproxy.net/`,
+		`xiaomi,redmi-router-ac2100`,
+		`xiaomi,redmi-router-ax6s`,
+		`phicomm,k3`,
+		`bcm53xx/generic`,
+		`mediatek/mt7622`,
+		`arm_cortex-a9`,
+		`arm_v7`,
+		`arm64`,
+		`mipsle`,
+		"uninstall",
+		"sha256sum",
+		"attach",
+		"client-id",
+	} {
 		if !strings.Contains(script, marker) {
 			t.Fatalf("router template missing %s", marker)
 		}
 	}
-	if code.UsedCount != 0 || strings.Contains(script, "__CLAIM_URL__") {
+	if strings.Contains(script, "https://www.52o.xyz/npc/") {
+		t.Fatal("router template still downloads the fixed test package")
+	}
+	for _, removed := range []string{"max_binary_bytes", "19 MiB", "超过 19", "linux_mipsle_client.tar.gz\")"} {
+		if strings.Contains(script, removed) {
+			t.Fatalf("router template still contains obsolete limit or fixed asset %q", removed)
+		}
+	}
+	for _, placeholder := range []string{"__CLAIM_URL__", "__DEPLOY_REF__", "__REPO__", "__VERSION__"} {
+		if strings.Contains(script, placeholder) {
+			t.Fatalf("router template left placeholder %s", placeholder)
+		}
+	}
+	if code.UsedCount != 0 {
 		t.Fatal("template render consumed a use or left a placeholder")
 	}
 	if _, err := db.ConsumeDeployCode(code.Id, time.Now()); err != nil {

@@ -158,13 +158,14 @@ Docker 持久化、文件权限和归档见 [1.1.44 升级说明](../upgrade-1.1
 部署成功后新建客户端的名称带 `🔴` 前缀并同时保留备注与主机名：填了备注为
 `🔴备注_主机名`，未填备注为 `🔴主机名`，便于在客户端列表里一眼认出自动部署的机器。
 备注超过 64 字符时先压缩备注，主机名始终保留。
-普通 Linux 按 `uname -m` 选择 `Augenste99/nps` 最新正式版附件，支持 `NPS_NPC_URL`。
-路由器模板只适用于 RM2100 原厂 2.0.23 和 OpenWrt 25.12.6，使用 `curl`、`tar`、
-`sha256sum`、`jsonfilter` 和 `procd`。它验证固定测试包与二进制摘要，保留 5 MiB，
+普通 Linux 按 `uname -m` 选择 `Augenste99/nps` 当前正式版附件；先探测 GitHub 直连，失败后依次回退 `gh-proxy.com`、`ghproxy.net`，也可用 `NPS_NPC_URL` 指定地址。禁止通过 HTTPS 降级到明文下载。
+路由器模板支持 RM2100 原厂 2.0.23、FanchmWrt 25.12.6（K3 / RM2100 / AX6S），
+并保留 RM2100 OpenWrt 25.12.6 兼容；使用 `curl`、`tar`、`sha256sum`、`jsonfilter` 和 `procd`。
+它读取当前 Release 的 `checksums.txt` 并校验压缩包、包内程序和四段版本，不设置固定 19 MiB 上限；网络失败时按 GitHub 直连、`gh-proxy.com`、`ghproxy.net` 顺序回退并保留 5 MiB，
 领取配置后按 `npc-<客户端ID>` 启用独立服务。复制的命令末尾可追加 `add` 新增实例，
 追加 `uninstall` 卸载唯一匹配的实例，多实例时指定 `uninstall <客户端ID>`，或追加
 `attach` 重装已有客户端。过期、吊销或用尽的部署码返回 HTTP 410，不再提供脚本。
-详见[路由器测试源及卸载](../fork-deploy.md)。
+详见[路由器部署与卸载](../fork-deploy.md)。
 
 普通 Linux 模板按 systemd → OpenWrt procd → OpenRC → sysv / nohup 依次降级，
 服务名为 `npc-<客户端ID>`，因此同一台机器可以并存多个不同 VKey 的实例。

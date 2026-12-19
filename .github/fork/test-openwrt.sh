@@ -4,22 +4,21 @@ root=$(mktemp -d)
 export root
 trap 'rm -rf "$root"' EXIT
 mkdir -p "$root"/{etc/init.d,etc/rc.d,usr/bin,sbin,data,usr/share/xiaoqiang,tmp/sysinfo,proc/sys/kernel}
-printf "DISTRIB_ARCH='mipsel_24kc'\nDISTRIB_TARGET='ramips/mt7621'\nDISTRIB_RELEASE='25.12.6'\n" > "$root/etc/openwrt_release"
-echo xiaomi,redmi-router-ac2100 > "$root/tmp/sysinfo/board_name"
 echo router > "$root/proc/sys/kernel/hostname"
 printf 'fs / overlay rw 0 0\nfs /data ubifs rw 0 0\n' > "$root/proc/mounts"
 printf '#!/bin/sh\nexit 0\n' > "$root/sbin/procd"
 chmod +x "$root/sbin/procd"
-printf '#!/bin/sh\necho "Version: 1.1.61"\n' > "$root/npc"
+printf '#!/bin/sh\necho "Version: 1.1.61.1"\n' > "$root/npc"
+chmod +x "$root/npc"
 tar -czf "$root/package" -C "$root" npc
 digest=$(sha256sum "$root/package" | cut -d' ' -f1)
-binary=$(sha256sum "$root/npc" | cut -d' ' -f1)
+printf '%064d  ./linux_mipsle_client.tar.gz\n%064d  ./linux_arm_v7_client.tar.gz\n%064d  ./linux_arm64_client.tar.gz\n' 0 0 0 > "$root/checksums.bad"
+printf '%s  ./linux_mipsle_client.tar.gz\n%s  ./linux_arm_v7_client.tar.gz\n%s  ./linux_arm64_client.tar.gz\n' "$digest" "$digest" "$digest" > "$root/checksums"
 touch "$root/etc/rc.common"
 
 # Only use a synthetic filesystem, download fixture and claim response.
-sed -e "s/^  pkgsha=.*/  pkgsha=$digest/;s/^  binsha=.*/  binsha=$binary/" \
-    -e "s/19792065/$(wc -c < "$root/npc" | tr -d ' ')/" \
-    -e 's@__CLAIM_URL__@https://test.invalid/deploy/mock/claim@g;s@__DEPLOY_REF__@mock-ref@g' \
+sed -e 's@__CLAIM_URL__@https://test.invalid/deploy/mock/claim@g;s@__DEPLOY_REF__@mock-ref@g' \
+    -e 's@__REPO__@Augenste99/nps@g;s@__VERSION__@1.1.61.1@g' \
     -e 's@/etc/@$root/etc/@g;s@/sbin/@$root/sbin/@g;s@/tmp/@$root/tmp/@g;s@/proc/@$root/proc/@g' \
     -e 's@dir=/usr/bin@dir=$root/usr/bin@;s@dir=/data@dir=$root/data@;s@/usr/share/@$root/usr/share/@g' \
     -e 's@</dev/tty@<"$root/tty"@' \
@@ -49,11 +48,30 @@ curl() {
       return ;;
   esac
   while [ "$1" != -o ]; do shift; done
-  case "$3" in
-    https://www.52o.xyz/npc/linux_mipsle_client.tar.gz)
-      if [ "$failure" = download ]; then echo partial > "$2"; return 1; fi
-      cp "$root/package" "$2"
-      if [ "$failure" = corrupt ]; then echo bad >> "$2"; fi ;;
+  out=$2
+  url=
+  for arg in "$@"; do url=$arg; done
+  case "$url" in
+    https://github.com/Augenste99/nps/releases/download/v1.1.61.1/checksums.txt)
+      if [ "$failure" = checksum_direct ] || [ "$failure" = all_sources ]; then return 22; fi
+      if [ "$failure" = checksum_corrupt ]; then cat "$root/checksums.bad" > "$out"; return; fi
+      cp "$root/checksums" "$out" ;;
+    https://github.com/Augenste99/nps/releases/download/v1.1.61.1/linux_mipsle_client.tar.gz|https://github.com/Augenste99/nps/releases/download/v1.1.61.1/linux_arm_v7_client.tar.gz|https://github.com/Augenste99/nps/releases/download/v1.1.61.1/linux_arm64_client.tar.gz)
+      if [ "$failure" = download ] || [ "$failure" = all_sources ]; then echo partial > "$out"; return 1; fi
+      cp "$root/package" "$out"
+      if [ "$failure" = corrupt ]; then echo bad >> "$out"; fi ;;
+    https://gh-proxy.com/https://github.com/Augenste99/nps/releases/download/v1.1.61.1/checksums.txt)
+      if [ "$failure" = all_sources ]; then return 22; fi
+      cp "$root/checksums" "$out" ;;
+    https://gh-proxy.com/https://github.com/Augenste99/nps/releases/download/v1.1.61.1/linux_mipsle_client.tar.gz|https://gh-proxy.com/https://github.com/Augenste99/nps/releases/download/v1.1.61.1/linux_arm_v7_client.tar.gz|https://gh-proxy.com/https://github.com/Augenste99/nps/releases/download/v1.1.61.1/linux_arm64_client.tar.gz)
+      if [ "$failure" = all_sources ]; then echo partial > "$out"; return 1; fi
+      cp "$root/package" "$out" ;;
+    https://ghproxy.net/https://github.com/Augenste99/nps/releases/download/v1.1.61.1/checksums.txt)
+      if [ "$failure" = all_sources ]; then return 22; fi
+      cp "$root/checksums" "$out" ;;
+    https://ghproxy.net/https://github.com/Augenste99/nps/releases/download/v1.1.61.1/linux_mipsle_client.tar.gz|https://ghproxy.net/https://github.com/Augenste99/nps/releases/download/v1.1.61.1/linux_arm_v7_client.tar.gz|https://ghproxy.net/https://github.com/Augenste99/nps/releases/download/v1.1.61.1/linux_arm64_client.tar.gz)
+      if [ "$failure" = all_sources ]; then echo partial > "$out"; return 1; fi
+      cp "$root/package" "$out" ;;
     https://test.invalid/deploy/mock/claim)
       echo claim >> "$root/calls"
       [ "$failure" != claim ] || return 1
@@ -78,16 +96,46 @@ jsonfilter() {
 MOCK
 export space=90000 failure=none cid=27
 run() { "${shell[@]}" "$root/mock" "$@"; }
-for dir in "$root/usr/bin" "$root/data"; do
-  if [[ $dir == "$root/data" ]]; then
-    printf "option HARDWARE 'RM2100'\noption ROM '2.0.23'\n" > "$root/usr/share/xiaoqiang/xiaoqiang_version"
-  fi
+for case_name in rm2100-stock rm2100-fanchm k3-fanchm ax6s-fanchm; do
+  case "$case_name" in
+    rm2100-stock)
+      dir="$root/data"; arch=mipsel_24kc; target=ramips/mt7621; board=xiaomi,redmi-router-ac2100; asset=linux_mipsle_client.tar.gz
+      printf "option HARDWARE 'RM2100'\noption ROM '2.0.23'\n" > "$root/usr/share/xiaoqiang/xiaoqiang_version" ;;
+    rm2100-fanchm)
+      dir="$root/usr/bin"; arch=mipsel_24kc; target=ramips/mt7621; board=xiaomi,redmi-router-ac2100; asset=linux_mipsle_client.tar.gz
+      rm -f "$root/usr/share/xiaoqiang/xiaoqiang_version" ;;
+    k3-fanchm)
+      dir="$root/usr/bin"; arch=arm_cortex-a9; target=bcm53xx/generic; board=phicomm,k3; asset=linux_arm_v7_client.tar.gz
+      rm -f "$root/usr/share/xiaoqiang/xiaoqiang_version" ;;
+    ax6s-fanchm)
+      dir="$root/usr/bin"; arch=aarch64_cortex-a53; target=mediatek/mt7622; board=xiaomi,redmi-router-ax6s; asset=linux_arm64_client.tar.gz
+      rm -f "$root/usr/share/xiaoqiang/xiaoqiang_version" ;;
+  esac
+  printf "DISTRIB_ARCH='%s'\nDISTRIB_TARGET='%s'\nDISTRIB_RELEASE='25.12.6'\n" "$arch" "$target" > "$root/etc/openwrt_release"
+  echo "$board" > "$root/tmp/sysinfo/board_name"
   : > "$root/calls"
   run check
-  if failure=download run; then exit 1; fi
-  if failure=corrupt run; then exit 1; fi
+  failure=download run check > "$root/report" || exit 1
+  grep -Fq 'GitHub直连 下载失败，尝试下一个来源' "$root/report"
+  grep -Fq 'gh-proxy.com 下载、checksums.txt 与版本校验通过' "$root/report"
+  failure=checksum_direct run check > "$root/report" || exit 1
+  grep -Fq 'GitHub直连 下载校验清单失败，尝试下一个来源' "$root/report"
+  grep -Fq 'gh-proxy.com 下载、checksums.txt 与版本校验通过' "$root/report"
+  failure=corrupt run check > "$root/report" || exit 1
+  grep -Fq 'GitHub直连 压缩包 SHA-256 不匹配，尝试下一个来源' "$root/report"
+  grep -Fq 'gh-proxy.com 下载、checksums.txt 与版本校验通过' "$root/report"
+  failure=checksum_corrupt run check > "$root/report" || exit 1
+  grep -Fq 'GitHub直连 压缩包 SHA-256 不匹配，尝试下一个来源' "$root/report"
+  grep -Fq 'gh-proxy.com 下载、checksums.txt 与版本校验通过' "$root/report"
   if space=1 run; then exit 1; fi
   test ! -s "$root/calls"
+  if failure=all_sources run check > "$root/report" 2>&1; then exit 1; fi
+  grep -Fq '所有下载源均失败' "$root/report"
+  if failure=all_sources space=90000 run > "$root/report" 2>&1; then exit 1; fi
+  test ! -e "$dir/nps-router/27"
+  failure=download run attach bridge.example.com:9025 existingKey123 31 > "$root/report" || exit 1
+  grep -Fq 'gh-proxy.com 下载、checksums.txt 与版本校验通过' "$root/report"
+  run uninstall 31
   for scenario in claim service; do
     if failure=$scenario run; then exit 1; fi
     test ! -e "$dir/nps-router/27"
@@ -105,7 +153,7 @@ for dir in "$root/usr/bin" "$root/data"; do
   run
   [[ $(tr -d '\r' < "$root/calls") == $'claim\nenable\nstart' ]]
   if run uninstall '../27'; then exit 1; fi
-  failure=offline cid=28 space=15000 run add > "$root/report"
+  failure=offline cid=28 space=90000 run add > "$root/report"
   grep -Fq '[运行中]' "$root/report"
   if grep -Fq '[已上线]' "$root/report"; then exit 1; fi
   test "$first/npc" -ef "$second/npc"
@@ -128,7 +176,7 @@ for dir in "$root/usr/bin" "$root/data"; do
   cp "$root/npc" "$dir/npc"
   cp "$root/npc" "$root/etc/init.d/npc-rm2100"
   echo 'server_addr=example.invalid:9024' > "$dir/npc.rm2100.conf"
-  printf '%s %s %s\n' "$binary" "$binary" modified > "$dir/npc.rm2100-owner"
+  printf '%s %s %s\n' "$(sha256sum "$dir/npc" | cut -d' ' -f1)" "$(sha256sum "$root/etc/init.d/npc-rm2100" | cut -d' ' -f1)" modified > "$dir/npc.rm2100-owner"
   run uninstall
   test ! -e "$dir/npc.rm2100.conf"
   test ! -e "$root/etc/init.d/npc-rm2100"
@@ -172,5 +220,6 @@ for dir in "$root/usr/bin" "$root/data"; do
   run attach '[2001:db8::1]:9025' oldKey42 35 > "$root/report"
   grep -Fxq oldKey42 "$dir/nps-router/35/key"
   run uninstall 35
+  grep -Fq "$([ "$case_name" = rm2100-stock ] && echo 'Redmi RM2100' || ([ "$case_name" = k3-fanchm ] && echo 'PHICOMM K3' || ([ "$case_name" = ax6s-fanchm ] && echo 'Redmi AX6S' || echo 'Redmi RM2100')))" "$root/report"
 done
 echo "OpenWrt simulation passed"

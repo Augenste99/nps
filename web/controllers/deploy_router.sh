@@ -6,13 +6,18 @@ main() {
   export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
   claim_url="__CLAIM_URL__"
   ref="__DEPLOY_REF__"
-  release=1.1.61
+  repo="__REPO__"
+  release="__VERSION__"
   build_go=1.26.10
-  bytes=19792065
-  packed=6547728
-  package=https://www.52o.xyz/npc/linux_mipsle_client.tar.gz
-  pkgsha=59d3f181351d1a7918cdab8c858291910553d0f64a22631f768c2107e136fb8c
-  binsha=0ccf9e596b787ddce8a586b0ad63f54794ad5e5e73b6a4eaed155492cb0dc7c3
+  router_arch=
+  device_model=
+  device_hint=
+  distro_arch=
+  distro_target=
+  distro_release=
+  asset=
+  release_base=
+  expected=
   fail() { printf '[错误] %s\n' "$*" >&2; exit 1; }
   hash() { sha256sum "$1" | awk 'NR==1 {print $1}'; }
   mib() { awk -v n="$1" 'BEGIN {printf "%.2f MiB", n/1024}'; }
@@ -64,31 +69,77 @@ main() {
   for tool in awk grep sha256sum rm rmdir cat mkdir; do
     command -v "$tool" >/dev/null 2>&1 || fail "缺少 $tool"
   done
-  grep -Fxq "DISTRIB_ARCH='mipsel_24kc'" /etc/openwrt_release &&
-    grep -Fxq "DISTRIB_TARGET='ramips/mt7621'" /etc/openwrt_release || fail '架构不匹配'
+  [ -r /etc/openwrt_release ] || fail '缺少 /etc/openwrt_release'
+  distro_arch=$(awk -F"'" '/^DISTRIB_ARCH=/{print $2; exit}' /etc/openwrt_release 2>/dev/null || true)
+  distro_target=$(awk -F"'" '/^DISTRIB_TARGET=/{print $2; exit}' /etc/openwrt_release 2>/dev/null || true)
+  distro_release=$(awk -F"'" '/^DISTRIB_RELEASE=/{print $2; exit}' /etc/openwrt_release 2>/dev/null || true)
+  case "$distro_arch" in
+    mipsel_24kc|mipsel_74kc|mipsel_1004kc) router_arch=mipsle ;;
+    mips_24kc|mips_4kec|mips_4kec_r2|mips_34kc|mips_74kc|mips_1004kc) router_arch=mips ;;
+    mips64el_*|mips64le_*|mips64le) router_arch=mips64le ;;
+    mips64_*|mips64) router_arch=mips64 ;;
+    aarch64_*|arm64_*|aarch64|arm64) router_arch=arm64 ;;
+    arm_cortex-a9|arm_cortex-a9_vfpv3-d16|arm_cortex-a9_vfpv3|arm_cortex-a9_neon|arm_cortex-a15_neon-vfpv4|arm_cortex-a7_neon-vfpv4|arm_cortex-a7_vfpv4|arm_cortex-a7) router_arch=arm_v7 ;;
+    arm_926ejs|arm_xscale) router_arch=arm_v5 ;;
+  esac
   rom=/usr/share/xiaoqiang/xiaoqiang_version
   if [ -r "$rom" ] && grep -Fq "option HARDWARE 'RM2100'" "$rom"; then
     grep -Fq "option ROM '2.0.23'" "$rom" || fail '仅适配原厂 2.0.23'
+    device_model='Redmi RM2100'
+    device_hint='MT7621 / mipsel_24kc / softfloat'
+    router_arch=mipsle
     dir=/data
     mp=/data
     firmware='小米原厂 2.0.23'
-  elif grep -Fxq 'xiaomi,redmi-router-ac2100' /tmp/sysinfo/board_name &&
-       grep -Fxq "DISTRIB_RELEASE='25.12.6'" /etc/openwrt_release; then
-    dir=/usr/bin
-    mp=/
-    firmware='OpenWrt 25.12.6'
+  elif [ "${distro_release%%-*}" = 25.12.6 ]; then
+    firmware="FanchmWrt $distro_release"
+    board=$(cat /tmp/sysinfo/board_name 2>/dev/null || true)
+    case "$distro_target:$board" in
+      ramips/mt7621:xiaomi,redmi-router-ac2100|ramips/mt7621:xiaomi,mi-router-ac2100)
+        device_model='Redmi RM2100'
+        device_hint='MT7621 / mipsel_24kc / softfloat'
+        router_arch=mipsle ;;
+      mediatek/mt7622:xiaomi,redmi-router-ax6s|mediatek/mt7622:xiaomi,router-ax3200)
+        device_model='Redmi AX6S'
+        device_hint='MT7622 / aarch64_cortex-a53'
+        router_arch=arm64 ;;
+      bcm53xx/generic:phicomm,k3|bcm53xx/generic:phicomm,k3-v1|bcm53xx/generic:phicomm,k3-v2)
+        device_model='PHICOMM K3'
+        device_hint='BCM4709 / arm_cortex-a9_vfpv3-d16'
+        router_arch=arm_v7 ;;
+      *)
+        fail "未适配的设备：$board / $distro_target / $distro_arch" ;;
+    esac
+    if [ -d /usr/bin ] && [ ! -L /usr/bin ] && [ -w /usr/bin ]; then
+      dir=/usr/bin
+      mp=/
+    elif [ -d /data ] && [ ! -L /data ] && [ -w /data ]; then
+      dir=/data
+      mp=/data
+    else
+      fail '没有可写的安装分区'
+    fi
+  elif [ "$distro_target" = ramips/mt7621 ] &&
+       grep -Eqx 'xiaomi,(redmi|mi)-router-ac2100' /tmp/sysinfo/board_name; then
+    device_model='Redmi RM2100'
+    device_hint='MT7621 / mipsel_24kc / softfloat'
+    router_arch=mipsle
+    firmware="OpenWrt $distro_release"
   else
-    fail '仅适配 RM2100 原厂 2.0.23 和 OpenWrt 25.12.6'
+    fail '仅适配 RM2100 原厂 2.0.23、FanchmWrt 25.12.6（K3 / RM2100 / AX6S）'
   fi
+  [ -n "$router_arch" ] || fail "不支持的设备架构：$distro_target / $distro_arch"
+  asset="linux_${router_arch}_client.tar.gz"
+  release_base="https://github.com/$repo/releases/download/v$release"
   [ -d "$dir" ] && [ ! -L "$dir" ] && [ -w "$dir" ] || fail '目标目录不可写'
   awk -v m="$mp" '$2 == m { ok = ($3 == "ubifs" || $3 == "overlay") &&
     $4 ~ /(^|,)rw(,|$)/ && $4 !~ /(^|,)noexec(,|$)/ } END { exit !ok }' /proc/mounts ||
     fail '目标分区未正常挂载或不可执行'
   home=$dir/nps-router
   [ ! -L "$home" ] || fail '安装目录是符号链接'
-  name=$(cat /proc/sys/kernel/hostname 2>/dev/null || echo RM2100)
-  echo "[1/6] Redmi RM2100 | $firmware | 主机 $name"
-  echo "  Linux $(uname -r) | MT7621 / mipsel_24kc / softfloat | PID 1: $(cat /proc/1/comm 2>/dev/null || echo unknown)"
+  name=$(cat /proc/sys/kernel/hostname 2>/dev/null || echo "$device_model")
+  echo "[1/6] $device_model | $firmware | 主机 $name"
+  echo "  Linux $(uname -r) | $device_hint | ${distro_target:-unknown} | PID 1: $(cat /proc/1/comm 2>/dev/null || echo unknown)"
   echo "  $(tr --help 2>&1 | head -n 1) | $(curl --version 2>/dev/null | awk 'NR==1 {print $1,$2}')"
   if [ "$mode" != uninstall ] && [ "${claim_url#http://}" != "$claim_url" ]; then
     echo '[警告] 当前面板为 HTTP，脚本和传输参数未加密。请仅在可信测试网络使用。'
@@ -96,7 +147,7 @@ main() {
   awk '/^MemTotal:/ {printf "  总内存 %.1f MiB\n",$2/1024}' /proc/meminfo 2>/dev/null || :
   echo "  程序目录 $home/<ID>/npc | 服务 /etc/init.d/npc-<ID>"
   echo '  直连模式，无 npc.conf；每个实例的凭据单独保存。'
-  lock=/tmp/npc-rm2100.lock
+  lock=/tmp/npc-router.lock
   work=
   stage=
   committed=0
@@ -122,7 +173,7 @@ main() {
       rmdir "$stage"
     fi
     if [ -n "$work" ]; then
-      rm -f "$work/package" "$work/response" "$work/service" "$work/stats"
+      rm -f "$work/package" "$work/checksums" "$work/entries" "$work/npc-check" "$work/response" "$work/service"
       rmdir "$work"
     fi
     rmdir "$lock"
@@ -147,9 +198,6 @@ main() {
     [ "$signature" = "nps-router-v2:$id" ] || continue
     ids="$ids $id"
     if [ "$ref" = "$origin" ] || [ -z "$ref" ]; then matches="$matches $id"; fi
-    if [ -z "$shared" ] && regular "$folder/npc" && [ "$(hash "$folder/npc")" = "$binsha" ]; then
-      shared=$folder/npc
-    fi
   done
   if [ "$mode" = uninstall ]; then
     if [ -z "$requested" ]; then
@@ -225,42 +273,113 @@ main() {
     echo "[信息] 此码已安装客户端：$matches。未重复领取；追加 add 可新增实例。"
     exit 0
   fi
-  if exists "$dir/npc.rm2100-owner"; then
-    echo '[提示] 检测到旧版 npc-rm2100，新安装不会覆盖旧服务。'
-    if regular "$dir/npc" && [ "$(hash "$dir/npc")" = "$binsha" ]; then shared=$dir/npc; fi
-  fi
-  required_tools='curl tar wc mktemp df chmod ln jsonfilter'
-  [ "$attach" = 0 ] || required_tools='curl tar wc mktemp df chmod ln'
+  required_tools='curl tar wc mktemp df chmod ln cmp'
   for tool in $required_tools; do
     command -v "$tool" >/dev/null 2>&1 || fail "缺少 $tool"
   done
+  if [ "$attach" = 0 ]; then
+    command -v jsonfilter >/dev/null 2>&1 || fail '缺少 jsonfilter'
+  fi
   [ -x /sbin/procd ] && [ -f /etc/rc.common ] && [ -w /etc/init.d ] && [ -w /etc/rc.d ] ||
     fail 'procd 服务目录不可用'
-  echo "[2/6] 空间检查 | 程序 $(mib "$((bytes/1024))") | 分区 $mp 可写 | 保留 5 MiB | 已安装 ID：${ids:-无}"
-  required=$(((bytes+1023)/1024+5120))
-  [ -z "$shared" ] || required=5376
-  space "$dir" "$required"
-  space /tmp "$(((packed+1023)/1024+2048))"
-  work=$(mktemp -d /tmp/rm2100-online.XXXXXX) || fail '临时目录创建失败'
-  echo "[3/6] NPC $release | Go $build_go | $(mib "$((packed/1024))") | $package"
-  if [ -z "$shared" ] || [ "$mode" = check ]; then
+  echo "[2/6] 空间检查 | 分区 $mp 可写 | 临时目录至少 8 MiB | 保留 5 MiB | 已安装 ID：${ids:-无}"
+  space /tmp 8192
+  work=$(mktemp -d /tmp/npc-router-online.XXXXXX) || fail '临时目录创建失败'
+  echo "[3/6] NPC $release | Go $build_go | Linux/$router_arch | 下载源：GitHub 直连、gh-proxy.com、ghproxy.net"
+  checksum_for_asset() {
+    line=$(awk -v want="$asset" '
+      { entry=$2; sub(/^\*/, "", entry); sub(/^\.\//, "", entry) }
+      entry == want && $1 ~ /^[0-9a-fA-F]+$/ { print $1; exit }
+    ' "$work/checksums")
+    [ -n "$line" ] || return 1
+    [ "${#line}" -eq 64 ] || return 1
+    expected=$(printf '%s' "$line" | tr 'A-F' 'a-f')
+  }
+  download_source() {
+    prefix=$1
+    source=$2
+    rm -f "$work/package" "$work/npc-check"
     progress=-s
     if [ -t 2 ]; then progress=--progress-bar; fi
-    curl --proto '=https' --proto-redir '=https' -fSL "$progress" --retry 2 --connect-timeout 12 \
-      --max-time 180 --max-filesize "$packed" -w '%{size_download} %{speed_download} %{time_total}\n' \
-      -o "$work/package" "$package" > "$work/stats" || fail '下载失败'
-    awk '{printf "  %.2f MiB | %.2f MiB/s | %.1f 秒\n",$1/1048576,$2/1048576,$3}' "$work/stats"
-    [ "$(hash "$work/package")" = "$pkgsha" ] || fail '压缩包 SHA-256 不匹配'
-    echo '  压缩包 SHA-256 通过'
-    if [ "$mode" = check ]; then
-      payload=$(tar -xzOf "$work/package" npc | sha256sum | awk '{print $1}')
-      [ "$payload" = "$binsha" ] || fail '程序 SHA-256 不匹配'
-      echo '[通过] 下载、空间和程序校验通过，未安装'
-      exit 0
+    curl --proto '=https' --proto-redir '=https' -fSL $progress --retry 2 --connect-timeout 12 \
+      --max-time 180 -w '%{size_download} %{speed_download} %{time_total}\n' \
+      -o "$work/package" "${prefix}${release_base}/${asset}" ||
+      { rm -f "$work/package"; echo "  $source 下载失败，尝试下一个来源"; return 1; }
+    echo "  $source 下载完成"
+    got=$(hash "$work/package")
+    if [ "$got" != "$expected" ]; then
+      rm -f "$work/package"
+      echo "  $source 压缩包 SHA-256 不匹配，尝试下一个来源"
+      return 1
     fi
-  else
+    tar -tvzf "$work/package" > "$work/entries" 2>/dev/null || { rm -f "$work/package"; return 1; }
+    npc_size=$(awk '$3 ~ /^[0-9]+$/ && $NF == "npc" { count++; size=$3 }
+      END { if (count == 1) print size }' "$work/entries")
+    [ -n "$npc_size" ] && [ "$npc_size" -gt 0 ] ||
+      { rm -f "$work/package"; return 1; }
+    temp_required=$(((npc_size + 1023) / 1024 + 2048))
+    space /tmp "$temp_required"
+    tar -xzOf "$work/package" npc > "$work/npc-check" 2>/dev/null ||
+      { rm -f "$work/package" "$work/npc-check"; return 1; }
+    size=$(wc -c < "$work/npc-check" | tr -d ' ')
+    [ "$size" -gt 0 ] || { rm -f "$work/package" "$work/npc-check"; return 1; }
+    chmod 0755 "$work/npc-check" 2>/dev/null || true
+    version=$("$work/npc-check" -version 2>/dev/null) || { rm -f "$work/package" "$work/npc-check"; return 1; }
+    if ! printf '%s\n' "$version" | grep -Fx "Version: $release" >/dev/null; then
+      rm -f "$work/package" "$work/npc-check"
+      echo "  $source 程序版本不匹配，尝试下一个来源"
+      return 1
+    fi
+    echo "  $source 下载、checksums.txt 与版本校验通过：$(mib "$((size/1024))")"
+    return 0
+  }
+  fetched=0
+  for name in $(printf '%s' "GitHub直连|gh-proxy.com|ghproxy.net" | tr '|' ' '); do
+    case "$name" in
+      GitHub直连) prefix= ;;
+      gh-proxy.com) prefix=https://gh-proxy.com/ ;;
+      ghproxy.net) prefix=https://ghproxy.net/ ;;
+    esac
+    echo "  检测下载源：$name"
+    curl --proto '=https' --proto-redir '=https' -fsSL --retry 1 --connect-timeout 8 --max-time 15 \
+      --max-filesize 65536 -o "$work/checksums" "${prefix}${release_base}/checksums.txt" ||
+      { echo "  $name 下载校验清单失败，尝试下一个来源"; continue; }
+    if ! checksum_for_asset; then
+      echo "  $name 校验清单格式异常，尝试下一个来源"
+      rm -f "$work/checksums"
+      continue
+    fi
+    echo "  $name 校验清单通过，开始下载"
+    if download_source "$prefix" "$name"; then fetched=1; break; fi
+  done
+  [ "$fetched" = 1 ] || fail '所有下载源均失败'
+  bytes=$(wc -c < "$work/npc-check" | tr -d ' ')
+  binary_kib=$(((bytes + 1023) / 1024))
+  if [ "$mode" = check ]; then
+    space "$dir" "$((binary_kib + 5120))"
+    echo '[通过] 下载、空间和程序校验通过，未安装'
+    exit 0
+  fi
+  binsha=$(hash "$work/npc-check")
+  shared=
+  for folder in "$home"/*; do
+    id=${folder##*/}
+    valid_id "$id" || continue
+    [ -d "$folder" ] && [ ! -L "$folder" ] && regular "$folder/owner" || continue
+    read -r signature origin service_hash run_hash < "$folder/owner" || continue
+    if [ "$signature" = "nps-router-v2:$id" ] &&
+       { [ "$ref" = "$origin" ] || [ -z "$ref" ]; } &&
+       regular "$folder/npc" && cmp -s "$work/npc-check" "$folder/npc"; then
+      shared=$folder/npc
+      break
+    fi
+  done
+  if [ -n "$shared" ]; then
     echo "  复用已验证的同版本程序 $shared，升级按实例独立替换"
   fi
+  required=$((binary_kib + 5120))
+  [ -z "$shared" ] || required=5376
+  space "$dir" "$required"
   if ! exists "$home"; then mkdir "$home"; created_home=1; fi
   stage=$(mktemp -d "$home/.stage.XXXXXX") || fail '无法创建安装目录'
   if [ -n "$shared" ]; then
@@ -286,7 +405,7 @@ main() {
     echo '[5/6] 向 NPS 领取客户端配置'
     # Claim is not idempotent. Do not retry or follow redirects.
     curl -gfsS --connect-timeout 10 --max-time 30 --max-filesize 16384 \
-      --data-urlencode "hostname=$name" --data 'os=linux&arch=mipsle' \
+      --data-urlencode "hostname=$name" --data "os=linux&arch=$router_arch" \
       -o "$work/response" "$claim_url" || fail '领取失败，请在面板核对部署码和使用次数'
     field() { jsonfilter -i "$work/response" -e "@.$1" 2>/dev/null || :; }
     [ "$(field status)" = 1 ] || fail '部署码不可用'
