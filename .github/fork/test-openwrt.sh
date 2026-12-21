@@ -103,7 +103,9 @@ jsonfilter() {
 MOCK
 export space=90000 failure=none cid=27
 run() { "${shell[@]}" "$root/mock" "$@"; }
-for case_name in rm2100-stock rm2100-fanchm k3-fanchm ax6s-fanchm; do
+for case_name in rm2100-stock rm2100-fanchm k3-fanchm ax6s-fanchm ax6s-kwrt; do
+  distro=FanchmWrt
+  release=25.12.6
   case "$case_name" in
     rm2100-stock)
       dir="$root/data"; arch=mipsel_24kc; target=ramips/mt7621; board=xiaomi,redmi-router-ac2100; asset=linux_mipsle_client.tar.gz
@@ -114,14 +116,26 @@ for case_name in rm2100-stock rm2100-fanchm k3-fanchm ax6s-fanchm; do
     k3-fanchm)
       dir="$root/usr/bin"; arch=arm_cortex-a9; target=bcm53xx/generic; board=phicomm,k3; asset=linux_arm_v7_client.tar.gz
       rm -f "$root/usr/share/xiaoqiang/xiaoqiang_version" ;;
-    ax6s-fanchm)
+    ax6s-fanchm|ax6s-kwrt)
+      if [[ $case_name == ax6s-kwrt ]]; then
+        distro=Kwrt
+        release=25.12-SNAPSHOT
+      fi
       dir="$root/usr/bin"; arch=aarch64_cortex-a53; target=mediatek/mt7622; board=xiaomi,redmi-router-ax6s; asset=linux_arm64_client.tar.gz
       rm -f "$root/usr/share/xiaoqiang/xiaoqiang_version" ;;
   esac
-  printf "DISTRIB_ARCH='%s'\nDISTRIB_TARGET='%s'\nDISTRIB_RELEASE='25.12.6'\n" "$arch" "$target" > "$root/etc/openwrt_release"
+  printf "DISTRIB_ID='%s'\nDISTRIB_ARCH='%s'\nDISTRIB_TARGET='%s'\nDISTRIB_RELEASE='%s'\n" "$distro" "$arch" "$target" "$release" > "$root/etc/openwrt_release"
   echo "$board" > "$root/tmp/sysinfo/board_name"
   : > "$root/calls"
   run check > "$root/report"
+  if [[ $case_name == ax6s-kwrt ]]; then
+    grep -Fq 'Redmi AX6S | Kwrt 25.12-SNAPSHOT' "$root/report"
+    grep -Fq 'Linux/arm64' "$root/report"
+    sed -i 's/aarch64_cortex-a53/mipsel_24kc/' "$root/etc/openwrt_release"
+    if run check > "$root/bad" 2>&1; then exit 1; fi
+    grep -Fq '架构不匹配' "$root/bad"
+    sed -i 's/mipsel_24kc/aarch64_cortex-a53/' "$root/etc/openwrt_release"
+  fi
   grep -Fq '[通过] 下载、校验清单、摘要和程序版本检查通过，未安装' "$root/report"
   failure=download run check > "$root/report" || exit 1
   grep -Fq 'GitHub直连 下载失败，尝试下一个来源' "$root/report"
@@ -163,6 +177,7 @@ for case_name in rm2100-stock rm2100-fanchm k3-fanchm ax6s-fanchm; do
   cmp "$root/npc" "$first/npc"
   grep -Fq -- '-tls_server_name="edge.example.org"' "$first/run"
   grep -Fq 'procd_set_param command' "$root/etc/init.d/npc-27"
+  grep -Fxq '  procd_open_instance instance1' "$root/etc/init.d/npc-27"
   if grep -E 'mock1234|disable_remote_update|-config=' "$root/report" "$first/run" "$root/etc/init.d/npc-27"; then exit 1; fi
   run
   [[ $(tr -d '\r' < "$root/calls") == $'claim\nenable\nstart' ]]
@@ -234,6 +249,11 @@ for case_name in rm2100-stock rm2100-fanchm k3-fanchm ax6s-fanchm; do
   run attach '[2001:db8::1]:9025' oldKey42 35 > "$root/report"
   grep -Fxq oldKey42 "$dir/nps-router/35/key"
   run uninstall 35
-  grep -Fq "$([ "$case_name" = rm2100-stock ] && echo 'Redmi RM2100' || ([ "$case_name" = k3-fanchm ] && echo 'PHICOMM K3' || ([ "$case_name" = ax6s-fanchm ] && echo 'Redmi AX6S' || echo 'Redmi RM2100')))" "$root/report"
+  case "$case_name" in
+    ax6s-*) model='Redmi AX6S' ;;
+    k3-*) model='PHICOMM K3' ;;
+    *) model='Redmi RM2100' ;;
+  esac
+  grep -Fq "$model" "$root/report"
 done
 echo "OpenWrt simulation passed"

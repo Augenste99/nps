@@ -159,8 +159,8 @@ Docker 持久化、文件权限和归档见 [1.1.44 升级说明](../upgrade-1.1
 `🔴备注_主机名`，未填备注为 `🔴主机名`，便于在客户端列表里一眼认出自动部署的机器。
 备注超过 64 字符时先压缩备注，主机名始终保留。
 普通 Linux 按 `uname -m` 选择 `Augenste99/nps` 当前正式版附件；先探测 GitHub 直连，失败后依次回退 `gh-proxy.com`、`ghproxy.net`，也可用 `NPS_NPC_URL` 指定地址。禁止通过 HTTPS 降级到明文下载。
-路由器模板支持 RM2100 原厂 2.0.23、FanchmWrt 25.12.6（K3 / RM2100 / AX6S），
-并保留 RM2100 OpenWrt 25.12.6 兼容；使用 `curl`、`tar`、`sha256sum`、`jsonfilter` 和 `procd`。
+路由器模板支持 RM2100 原厂 2.0.23，以及运行 OpenWrt 或衍生固件（如 Kwrt、FanchmWrt）的 K3 / RM2100 / AX6S，
+按板型、平台和架构匹配；使用 `curl`、`tar`、`sha256sum`、`jsonfilter` 和 `procd`。
 它读取当前 Release 的 `checksums.txt` 并校验压缩包、包内程序和四段版本，不设置固定 19 MiB 上限；`npc` 解压到目标分区暂存目录并先释放 `/tmp` 压缩包再执行版本校验，避免低内存原厂固件的 tmpfs 触发 `SIGKILL`；网络失败时按 GitHub 直连、`gh-proxy.com`、`ghproxy.net` 顺序回退并保留 5 MiB，
 领取配置后按 `npc-<客户端ID>` 启用独立服务。复制的命令末尾可追加 `add` 新增实例，
 追加 `uninstall` 卸载唯一匹配的实例，多实例时指定 `uninstall <客户端ID>`，或追加

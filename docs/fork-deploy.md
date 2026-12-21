@@ -19,7 +19,7 @@
 
 ### 路由器命令
 
-支持 RM2100 原厂 2.0.23、FanchmWrt 25.12.6 的 K3 / RM2100 / AX6S，以及保留兼容的 RM2100 OpenWrt 25.12.6；依赖 `sh`、`curl`、`jsonfilter`、`procd`。面板只复制一条命令，结尾为 `| sh -s --`。以下参数直接追加在末尾；交互式 `attach` 从当前终端的 `/dev/tty` 读取输入，因此可通过 `curl | sh` 正常交互：
+支持 RM2100 原厂 2.0.23，以及运行 OpenWrt 或衍生固件的 K3 / RM2100 / AX6S。衍生固件（包括 Kwrt 25.12-SNAPSHOT、FanchmWrt）按板型、目标平台和架构匹配，不限定发行版本；依赖 `sh`、`curl`、`sha256sum`、`jsonfilter`、`procd`。面板只复制一条命令，结尾为 `| sh -s --`。以下参数直接追加在末尾；交互式 `attach` 从当前终端的 `/dev/tty` 读取输入，因此可通过 `curl | sh` 正常交互：
 
 | 参数 | 行为 |
 | --- | --- |

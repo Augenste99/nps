@@ -92,25 +92,28 @@ main() {
     dir=/data
     mp=/data
     firmware='小米原厂 2.0.23'
-  elif [ "${distro_release%%-*}" = 25.12.6 ]; then
-    firmware="FanchmWrt $distro_release"
+  else
+    distro_id=$(awk -F"'" '/^DISTRIB_ID=/{print $2; exit}' /etc/openwrt_release)
+    firmware="${distro_id:-OpenWrt} ${distro_release:-unknown}"
     board=$(cat /tmp/sysinfo/board_name 2>/dev/null || true)
     case "$distro_target:$board" in
       ramips/mt7621:xiaomi,redmi-router-ac2100|ramips/mt7621:xiaomi,mi-router-ac2100)
         device_model='Redmi RM2100'
         device_hint='MT7621 / mipsel_24kc / softfloat'
-        router_arch=mipsle ;;
+        expected_arch=mipsle ;;
       mediatek/mt7622:xiaomi,redmi-router-ax6s|mediatek/mt7622:xiaomi,router-ax3200)
         device_model='Redmi AX6S'
         device_hint='MT7622 / aarch64_cortex-a53'
-        router_arch=arm64 ;;
+        expected_arch=arm64 ;;
       bcm53xx/generic:phicomm,k3|bcm53xx/generic:phicomm,k3-v1|bcm53xx/generic:phicomm,k3-v2)
         device_model='PHICOMM K3'
         device_hint='BCM4709 / arm_cortex-a9_vfpv3-d16'
-        router_arch=arm_v7 ;;
+        expected_arch=arm_v7 ;;
       *)
         fail "未适配的设备：$board / $distro_target / $distro_arch" ;;
     esac
+    [ "$router_arch" = "$expected_arch" ] ||
+      fail "$device_model 架构不匹配：${distro_arch:-unknown}，需要 $expected_arch"
     if [ -d /usr/bin ] && [ ! -L /usr/bin ] && [ -w /usr/bin ]; then
       dir=/usr/bin
       mp=/
@@ -120,14 +123,6 @@ main() {
     else
       fail '没有可写的安装分区'
     fi
-  elif [ "$distro_target" = ramips/mt7621 ] &&
-       grep -Eqx 'xiaomi,(redmi|mi)-router-ac2100' /tmp/sysinfo/board_name; then
-    device_model='Redmi RM2100'
-    device_hint='MT7621 / mipsel_24kc / softfloat'
-    router_arch=mipsle
-    firmware="OpenWrt $distro_release"
-  else
-    fail '仅适配 RM2100 原厂 2.0.23、FanchmWrt 25.12.6（K3 / RM2100 / AX6S）'
   fi
   [ -n "$router_arch" ] || fail "不支持的设备架构：$distro_target / $distro_arch"
   asset="linux_${router_arch}_client.tar.gz"
@@ -281,8 +276,9 @@ main() {
   if [ "$attach" = 0 ]; then
     command -v jsonfilter >/dev/null 2>&1 || fail '缺少 jsonfilter'
   fi
-  [ -x /sbin/procd ] && [ -f /etc/rc.common ] && [ -w /etc/init.d ] && [ -w /etc/rc.d ] ||
-    fail 'procd 服务目录不可用'
+  [ -x /sbin/procd ] || fail '缺少 /sbin/procd'
+  [ -f /etc/rc.common ] || fail '缺少 /etc/rc.common'
+  [ -w /etc/init.d ] && [ -w /etc/rc.d ] || fail '/etc/init.d 或 /etc/rc.d 不可写'
   echo "[2/6] 空间检查 | 分区 $mp 可写 | 临时目录至少 8 MiB | 保留 5 MiB | 已安装 ID：${ids:-无}"
   space /tmp 8192
   work=$(mktemp -d /tmp/npc-router-online.XXXXXX) || fail '临时目录创建失败'
@@ -454,7 +450,7 @@ USE_PROCD=1
 START=90
 STOP=10
 start_service() {
-  procd_open_instance
+  procd_open_instance instance1
   procd_set_param command "$instance/run"
   procd_set_param respawn
   procd_set_param stdout 1
