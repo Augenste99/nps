@@ -29,6 +29,7 @@ func TestRenderDeployScriptReplacesPlaceholders(t *testing.T) {
 		`#!/usr/bin/env bash`,
 		`linux_${ARCH}_client.tar.gz`,
 		`/deploy/$CODE/claim`,
+		`--data-urlencode "hostname=$HOSTNAME_VALUE"`,
 		`systemctl`,
 		`rc-service`,
 		`procd`,
@@ -294,6 +295,40 @@ func TestDeployHandlerServesScriptAndClaimsClient(t *testing.T) {
 	handler.ServeHTTP(secondRecorder, secondRequest)
 	if secondRecorder.Code == http.StatusOK {
 		t.Fatal("second claim must be rejected once the single use is spent")
+	}
+}
+
+func TestDeployClaimThroughBeego(t *testing.T) {
+	db := useClientPermissionTestDb(t)
+	defer setDeployTestConfig(t)()
+	router := beego.NewControllerRegister()
+	router.Handler("/deploy", NewDeployHandler(), true)
+	const form = "application/x-www-form-urlencoded"
+	for _, tc := range []struct{ remark, contentType, body, want string }{
+		{"", form, "hostname=edge-01&os=linux&arch=amd64", "🔴edge-01"},
+		{"办公室", form, "hostname=XiaoQiang&os=linux&arch=mipsle", "🔴办公室_XiaoQiang"},
+		{"", form, "os=linux", "🔴自动部署客户端"},
+		{"", "application/json", `{"hostname":"json-host"}`, "🔴json-host"},
+	} {
+		plain, err := file.GenerateDeployCode()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.NewDeployCode(&file.DeployCode{CodeHash: file.HashDeployCode(plain), Remark: tc.remark}); err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, "http://console.test/deploy/"+plain+"/claim?hostname=ignored", strings.NewReader(tc.body))
+		req.Header.Set("Content-Type", tc.contentType)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		var result deployClaimResponse
+		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &result) != nil || result.Remark != tc.want {
+			t.Fatalf("status %d, remark %q, want %q", w.Code, result.Remark, tc.want)
+		}
+		client, err := db.GetClient(result.ClientID)
+		if err != nil || client.Remark != tc.want {
+			t.Fatalf("client %d: expected saved remark %q, err=%v", result.ClientID, tc.want, err)
+		}
 	}
 }
 

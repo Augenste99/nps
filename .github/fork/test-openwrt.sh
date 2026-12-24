@@ -50,6 +50,11 @@ mock_service() {
 curl() {
   if [ "$1" = --version ]; then echo 'curl mock'; return; fi
   case "$*" in
+    *https://test.invalid/deploy/mock/claim)
+      case " $* " in
+        *" --data-urlencode hostname=router --data os=linux&arch=$router_arch "*) ;;
+        *) echo 'Incorrect claim metadata' >&2; return 1 ;;
+      esac ;;
     *https://test.invalid/deploy/router-status)
       if [ "$failure" = offline ]; then echo pending; else echo online; fi
       return ;;
@@ -170,7 +175,8 @@ for case_name in rm2100-stock rm2100-fanchm k3-fanchm ax6s-fanchm ax6s-kwrt; do
     test ! -e "$root/etc/init.d/npc-27"
   done
   : > "$root/calls"
-  run > "$root/report"
+  failure=download run > "$root/report"
+  grep -Fq 'gh-proxy.com 下载、校验清单与压缩包摘要通过' "$root/report"
   grep -Fq '[已上线]' "$root/report"
   first="$dir/nps-router/27"
   second="$dir/nps-router/28"

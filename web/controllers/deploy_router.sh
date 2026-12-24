@@ -133,8 +133,9 @@ main() {
     fail '目标分区未正常挂载或不可执行'
   home=$dir/nps-router
   [ ! -L "$home" ] || fail '安装目录是符号链接'
-  name=$(cat /proc/sys/kernel/hostname 2>/dev/null || echo "$device_model")
-  echo "[1/6] $device_model | $firmware | 主机 $name"
+  device_hostname=$(cat /proc/sys/kernel/hostname 2>/dev/null || :)
+  [ -n "$device_hostname" ] || device_hostname=$(uname -n 2>/dev/null || :)
+  echo "[1/6] $device_model | $firmware | 主机 ${device_hostname:-未知}"
   echo "  Linux $(uname -r) | $device_hint | ${distro_target:-unknown} | PID 1: $(cat /proc/1/comm 2>/dev/null || echo unknown)"
   echo "  $(tr --help 2>&1 | head -n 1) | $(curl --version 2>/dev/null | awk 'NR==1 {print $1,$2}')"
   if [ "$mode" != uninstall ] && [ "${claim_url#http://}" != "$claim_url" ]; then
@@ -398,10 +399,10 @@ main() {
     pin=
     ticket=
   else
-    echo '[5/6] 向 NPS 领取客户端配置'
+    echo "[5/6] 向 NPS 领取客户端配置 | 主机名：${device_hostname:-未获取到}"
     # Claim is not idempotent. Do not retry or follow redirects.
     curl -gfsS --connect-timeout 10 --max-time 30 --max-filesize 16384 \
-      --data-urlencode "hostname=$name" --data "os=linux&arch=$router_arch" \
+      --data-urlencode "hostname=$device_hostname" --data "os=linux&arch=$router_arch" \
       -o "$work/response" "$claim_url" || fail '领取失败，请在面板核对部署码和使用次数'
     field() { jsonfilter -i "$work/response" -e "@.$1" 2>/dev/null || :; }
     [ "$(field status)" = 1 ] || fail '部署码不可用'

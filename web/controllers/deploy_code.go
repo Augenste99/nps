@@ -536,27 +536,38 @@ func (h *deployHandler) serveClaim(w http.ResponseWriter, r *http.Request, code 
 		fail(http.StatusForbidden, "批量部署功能已关闭")
 		return
 	}
-	body, err := io.ReadAll(io.LimitReader(r.Body, deployClaimMaxBody))
+	body, err := io.ReadAll(io.LimitReader(r.Body, deployClaimMaxBody+1))
 	if err != nil {
 		fail(http.StatusBadRequest, "读取请求失败")
 		return
 	}
+	if r.ContentLength > deployClaimMaxBody || len(body) > deployClaimMaxBody {
+		fail(http.StatusRequestEntityTooLarge, "请求体过大")
+		return
+	}
 	claim := deployClaimRequest{}
-	if len(body) > 0 {
-		if strings.Contains(strings.ToLower(r.Header.Get("Content-Type")), "application/json") {
-			if err := json.Unmarshal(body, &claim); err != nil {
-				fail(http.StatusBadRequest, "请求格式无效")
-				return
-			}
-		} else {
-			values, err := url.ParseQuery(string(body))
+	if strings.Contains(strings.ToLower(r.Header.Get("Content-Type")), "application/json") {
+		if len(body) > 0 && json.Unmarshal(body, &claim) != nil {
+			fail(http.StatusBadRequest, "请求格式无效")
+			return
+		}
+	} else {
+		// Beego parses form POSTs before invoking the handler. Never use r.Form:
+		// it also includes query parameters that did not come from the installer.
+		values := r.PostForm
+		if len(body) > 0 {
+			values, err = url.ParseQuery(string(body))
 			if err != nil {
 				fail(http.StatusBadRequest, "请求格式无效")
 				return
 			}
-			claim.Hostname = values.Get("hostname")
-			claim.OS = values.Get("os")
-			claim.Arch = values.Get("arch")
+		}
+		claim.Hostname = values.Get("hostname")
+		claim.OS = values.Get("os")
+		claim.Arch = values.Get("arch")
+		if len(claim.Hostname)+len(claim.OS)+len(claim.Arch) > deployClaimMaxBody {
+			fail(http.StatusRequestEntityTooLarge, "请求体过大")
+			return
 		}
 	}
 	deployCode, err := file.GetDb().GetDeployCodeByCode(code)

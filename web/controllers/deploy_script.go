@@ -32,8 +32,10 @@ command -v tar >/dev/null 2>&1 || fail "系统缺少 tar，请先安装 tar"
 
 HOSTNAME_VALUE="${NPS_DEPLOY_NAME:-}"
 if [ -z "$HOSTNAME_VALUE" ]; then
-  HOSTNAME_VALUE="$(hostname 2>/dev/null || echo npc)"
+  HOSTNAME_VALUE="$(hostname 2>/dev/null || true)"
 fi
+[ -n "$HOSTNAME_VALUE" ] || HOSTNAME_VALUE="$(cat /proc/sys/kernel/hostname 2>/dev/null || true)"
+[ -n "$HOSTNAME_VALUE" ] || HOSTNAME_VALUE="$(uname -n 2>/dev/null || true)"
 
 MACHINE="$(uname -m 2>/dev/null || echo unknown)"
 case "$MACHINE" in
@@ -98,7 +100,7 @@ tar -xzf "$TMP_DIR/npc.tar.gz" -C "$TMP_DIR" || fail "解压 NPC 失败"
 [ -f "$TMP_DIR/npc" ] || fail "压缩包中未找到 npc 可执行文件"
 chmod +x "$TMP_DIR/npc"
 
-info "向服务端领取客户端配置"
+info "向服务端领取客户端配置，主机名：${HOSTNAME_VALUE:-未获取到}"
 CLAIM_JSON="$(curl -fsSL --connect-timeout 10 --retry 2 \
   --data-urlencode "hostname=$HOSTNAME_VALUE" \
   --data-urlencode "os=$OS_NAME" \
@@ -114,6 +116,7 @@ fi
 SERVER_ADDR="$(json_string "$CLAIM_JSON" server)"
 VKEY="$(json_string "$CLAIM_JSON" vkey)"
 CLIENT_ID="$(json_number "$CLAIM_JSON" client_id)"
+info "客户端备注：$(json_string "$CLAIM_JSON" remark | tr -d '\000-\037\177')"
 TLS_FLAG="false"
 case "$CLAIM_JSON" in *'"tls":true'*) TLS_FLAG="true" ;; esac
 TLS_SERVER_NAME="$(json_string "$CLAIM_JSON" tls_server_name)"
