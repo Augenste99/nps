@@ -5,16 +5,23 @@ git merge-base --is-ancestor "$SOURCE_SHA" HEAD
 grep -Fxq "const VERSION = \"$BASE_VERSION\"" lib/version/version.go
 grep -Fxq "const ForkVersion = \"$VERSION\"" lib/version/fork_release.go
 grep -Fxq "const GitHubRepository = \"$GITHUB_REPOSITORY\"" lib/version/version.go
+bash .github/fork/release-notes.sh > "$RUNNER_TEMP/products/notes.md"
 cd "$RUNNER_TEMP/products"
 mkdir release
-mv -- *_client.tar.gz *_server.tar.gz release/
+extras=(npc_sdk.tar.gz nps-skill.tar.gz "npc-pro-$VERSION-amd64.fpk" "npc-pro-$VERSION-arm64.fpk")
+for asset in "${extras[@]}"; do test -s "$asset"; done
+tar -tzf npc_sdk.tar.gz npc_sdk.dll npc_sdk.so npc_sdk.h
+tar -tzf nps-skill.tar.gz nps/SKILL.md
+mv -- *_client.tar.gz *_server.tar.gz "${extras[@]}" release/
 (
   cd release
   find . -maxdepth 1 -type f -print0 | sort -z | xargs -0 -r sha256sum > ../checksums.txt
   mv ../checksums.txt .
   sha256sum -c checksums.txt
   gh api "repos/ZiDuNet/nps/releases/tags/$UPSTREAM_TAG" --jq '.assets[].name' |
-    grep -E '(_(client|server)\.tar\.gz$|^checksums\.txt$)' | LC_ALL=C sort > ../expected
+    grep -E '(_(client|server)\.tar\.gz$|^checksums\.txt$)' > ../expected
+  printf '%s\n' "${extras[@]}" >> ../expected
+  LC_ALL=C sort -o ../expected ../expected
   find . -maxdepth 1 -type f -printf '%f\n' | LC_ALL=C sort > ../actual
   diff -u ../expected ../actual || { echo "::error::Release asset names differ from upstream; review packaging."; exit 1; }
 )

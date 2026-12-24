@@ -13,11 +13,8 @@ cd "$RUNNER_TEMP/products"
 for image in nps npc; do
   skopeo copy --all "oci:$image" "docker://ghcr.io/$owner/$image:$version"
 done
-printf 'Fork build of upstream [%s](https://github.com/ZiDuNet/nps/releases/tag/%s) (%s). Version %s; OpenWrt installer; Go %s.\n\n[Modified source](https://github.com/%s/tree/%s) · GPL-3.0\n\n`ghcr.io/%s/nps:%s` · `ghcr.io/%s/npc:%s`\n' \
-  "$UPSTREAM_TAG" "$UPSTREAM_TAG" "$SOURCE_SHA" "$VERSION" "$GO_VERSION" \
-  "$GITHUB_REPOSITORY" "$CANDIDATE" "$owner" "$version" "$owner" "$version" > notes.md
 gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
-  --title "$TAG · OpenWrt · Go $GO_VERSION" --notes-file notes.md release/*
+  --title "$TAG" --notes-file notes.md release/*
 for image in nps npc; do
   skopeo copy --all "docker://ghcr.io/$owner/$image:$version" "docker://ghcr.io/$owner/$image:latest"
 done

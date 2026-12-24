@@ -115,11 +115,10 @@ docker build -f Dockerfile.npc -t npc .
 `.github/workflows/release.yml` 包含：
 
 - 跨平台 `nps` / `npc` 二进制打包
-- `config-examples.tar.gz` 配置示例包（不含运行数据、证书和私钥）
-- Android APK 打包
+- NPC SDK（Windows 386 DLL、Linux 386 SO 和 C 头文件）
+- `nps-skill.tar.gz` 技能包
 - Docker 多架构镜像构建与推送
 - NPC 飞牛 fnOS 原生 FPK（仅客户端；不含 NPS 服务端包）
-- Windows/macOS/Linux GUI 客户端打包
 - Release 附件上传
 
 `.github/workflows/ci.yml` 在推送 `master` 或创建面向 `master` 的 Pull Request 时执行服务端/客户端构建、核心 Go 包测试，以及 GUI 前端的冻结依赖安装和构建，也可以手动触发。CI 只负责验证代码，不推送镜像、不创建 Release。文档站使用 `docs/package-lock.json` 与 `npm ci` 构建，确保 Pages 部署可复现；`.github/workflows/docs.yml` 只在推送 `v*` 正式标签时部署（另保留从标签手动重跑的入口）。

@@ -37,6 +37,13 @@ def run(command: list[str], cwd: pathlib.Path | None = None,
 
 
 def source_version() -> str:
+    fork_file = REPO_ROOT / "lib" / "version" / "fork_release.go"
+    for line in fork_file.read_text(encoding="utf-8").splitlines():
+        prefix = 'const ForkVersion = "'
+        if line.startswith(prefix):
+            version = line[len(prefix):line.index('"', len(prefix))]
+            if version:
+                return version
     version_file = REPO_ROOT / "lib" / "version" / "version.go"
     for line in version_file.read_text().splitlines():
         prefix = 'const VERSION = "'

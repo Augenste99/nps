@@ -30,6 +30,7 @@ jobs:
       sha: ${{ steps.merge.outputs.sha }}
       upstream: ${{ steps.merge.outputs.upstream }}
       upstream_tag: ${{ steps.merge.outputs.upstream_tag }}
+      previous: ${{ steps.merge.outputs.previous }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -91,7 +92,7 @@ jobs:
         run: >-
           go test -race
           ./bridge ./client ./cmd/npc ./cmd/nps
-          ./lib/config ./lib/conn ./lib/file ./lib/install ./lib/connectionlog ./lib/jsonlog
+          ./lib/config ./lib/conn ./lib/file ./lib/fnos ./lib/install ./lib/connectionlog ./lib/jsonlog
           ./server ./server/connection ./server/proxy ./server/tool ./server/usage ./web/...
 
   # ==================== 跨平台服务端/客户端打包 ====================
@@ -124,13 +125,23 @@ jobs:
             go version -m "$RUNNER_TEMP/product" > "$RUNNER_TEMP/product.meta"
             test "$(awk 'NR==1 {print $NF}' "$RUNNER_TEMP/product.meta")" = "go$GO_VERSION"
           done
-      - name: Upload cross-platform CLI artifacts
+      - name: Package NPC SDK, fnOS clients and NPS Skill
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-mingw-w64-i686 gcc-multilib
+          bash .github/fork/package-extras.sh
+      - name: Upload release artifacts
         uses: actions/upload-artifact@v4
         with:
           name: cli-assets
           path: |
             *_client.tar.gz
             *_server.tar.gz
+            npc_sdk.tar.gz
+            nps-skill.tar.gz
+            *.fpk
           if-no-files-found: error
           retention-days: 14
 
@@ -190,6 +201,7 @@ jobs:
       UPSTREAM_TAG: ${{ needs.prepare.outputs.upstream_tag }}
       SOURCE_SHA: ${{ needs.prepare.outputs.upstream }}
       CANDIDATE: ${{ needs.prepare.outputs.sha }}
+      PREVIOUS_TAG: ${{ needs.prepare.outputs.previous }}
     steps:
       - name: Check out code
         uses: actions/checkout@v4

@@ -15,6 +15,7 @@ mapfile -t releases < <(
     --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name'
 )
 latest=$(printf '%s\n' "${releases[@]}" | release_latest_stable)
+printf 'previous=%s\n' "$latest" >> "$GITHUB_OUTPUT"
 if [[ -n $latest && $latest != "$upstream_tag" && $latest != "$upstream_tag".* ]]; then
   if [[ $(printf '%s\n%s\n' "$latest" "$upstream_tag" | sort -V | tail -1) == "$latest" ]]; then
     fail "Refusing downgrade from $latest to upstream $upstream_tag"

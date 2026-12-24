@@ -121,20 +121,15 @@ CLI 冒烟至少覆盖：
 
 `Release` 至少应包含：
 
-- `*_client.tar.gz`、`*_server.tar.gz`、`npc_sdk.tar.gz`、
-  `config-examples.tar.gz`
-- `npsctl_linux_amd64`、`npsctl_linux_arm64`、`npsctl_darwin_*`、
-  `npsctl_windows_*.exe` 等各平台二进制
+- `*_client.tar.gz`、`*_server.tar.gz`、`npc_sdk.tar.gz`
 - `nps-skill.tar.gz`
-- `android_client.apk`、fnOS `*.fpk`、GUI `*.zip`
-- `checksums.txt`（覆盖 tar.gz、apk、zip、fpk 与 `npsctl_*`）
+- `npc-pro-<版本号>-amd64.fpk` 和 `npc-pro-<版本号>-arm64.fpk`
+- `checksums.txt`（覆盖全部 tar.gz 和 fpk）
 
 发布后用 `gh release view vX.Y.Z.N --json assets` 核对关键资产，并实际测试：
 
 ```bash
 curl -fsSL https://github.com/Augenste99/nps/releases/download/v<版本号>/nps-skill.tar.gz | tar -tz
-curl -fsSL https://github.com/Augenste99/nps/releases/download/v<版本号>/npsctl_linux_amd64 -o /tmp/npsctl
-chmod +x /tmp/npsctl && /tmp/npsctl version
 ```
 
 Docker 用户还要确认 `nps` / `npc` 的版本标签和 `latest` 指向新版本。
@@ -143,7 +138,7 @@ Docker 用户还要确认 `nps` / `npc` 的版本标签和 `latest` 指向新版
 
 - GitHub 首页 README 标题显示新版本号。
 - `docs/README.md`、`docs/changelog.md` 顶部为新版本；`docs/upgrade/index.md` 已列出该版本。
-- Release Notes 包含上游来源、实际修改提交、Go 版本和 GHCR 镜像地址。
+- Release 标题为 `vX.Y.Z.N`。正文列出上次正式版以来主线提交的标题，跳过自动生成的版本提交和 `[skip ci]` 标记。请用面向用户的描述撰写提交标题。
 - 面板 `GET /api/v1/`（若设置了 `web_base_url`，需在前面添加该路径前缀）与
   `npsctl version` 一致。
 
